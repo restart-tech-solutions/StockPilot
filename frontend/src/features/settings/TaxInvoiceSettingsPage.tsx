@@ -50,8 +50,9 @@ export function TaxInvoiceSettingsPage() {
     setSuccess("");
     setInitialized(false);
 
-    apiRequest<SettingsResponse>("/business/tax-invoice-settings")
-      .then((response) => {
+apiRequest<SettingsResponse>(
+  `/business/tax-invoice-settings?businessId=${encodeURIComponent(workspace.id)}`
+)      .then((response) => {
         if (!response.success || !response.settings) {
           throw new Error("Unable to load tax settings.");
         }
@@ -124,12 +125,13 @@ export function TaxInvoiceSettingsPage() {
         "/business/tax-invoice-settings",
         {
           method: "POST",
-          body: JSON.stringify({
-            taxEnabled: settings.taxEnabled,
-            taxName,
-            taxPercentage: settings.taxPercentage,
-            invoicePrefix,
-          }),
+         body: JSON.stringify({
+  businessId: workspace.id,
+  taxEnabled: settings.taxEnabled,
+  taxName,
+  taxPercentage: settings.taxPercentage,
+  invoicePrefix,
+}),
         }
       );
 

@@ -1,7 +1,7 @@
 
 import express, { Application } from "express";
 import cors from "cors";
-
+import supportRequestRoutes from "./modules/business/supportRequest.routes";
 import authRoutes from "./modules/auth/auth.routes";
 import businessRoutes from "./modules/business/business.routes";
 import warehouseRoutes from "./modules/warehouses/warehouse.routes";
@@ -62,6 +62,7 @@ app.use(
   "/api/business/stock-notification-preferences",
   stockNotificationPreferenceRoutes
 );
+app.use("/api/business/support-requests", supportRequestRoutes);
 app.use("/api/business", businessRoutes);
 
 // Business Management

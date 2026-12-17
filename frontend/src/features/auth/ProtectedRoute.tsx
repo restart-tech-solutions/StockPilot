@@ -1,8 +1,26 @@
+
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "./authContext";
 
-export function ProtectedRoute() {
-  const { sessionStatus, validateSession, logout } = useAuth();
+interface ProtectedRouteProps {
+  allowedRoles?: Array<
+    | "SUPER_ADMIN"
+    | "BUSINESS_OWNER"
+    | "INVENTORY_MANAGER"
+    | "SALES_EMPLOYEE"
+    | "ACCOUNTANT"
+  >;
+}
+
+export function ProtectedRoute({
+  allowedRoles,
+}: ProtectedRouteProps) {
+  const {
+    user,
+    sessionStatus,
+    validateSession,
+    logout,
+  } = useAuth();
 
   if (sessionStatus === "pending") {
     return (
@@ -24,12 +42,14 @@ export function ProtectedRoute() {
           <h1 className="text-lg font-semibold text-stock-deep-navy">
             Unable to verify session
           </h1>
+
           <p className="mt-2 text-sm text-stock-secondary-text">
             {sessionStatus === "network"
               ? "The server is temporarily unavailable."
               : "The server did not confirm your session."}{" "}
             Your session was not cleared.
           </p>
+
           <div className="mt-5 flex justify-center gap-3">
             <button
               type="button"
@@ -38,6 +58,7 @@ export function ProtectedRoute() {
             >
               Retry
             </button>
+
             <button
               type="button"
               onClick={logout}
@@ -53,6 +74,15 @@ export function ProtectedRoute() {
 
   if (sessionStatus === "unauthenticated") {
     return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles && (!user || !allowedRoles.includes(user.role))) {
+    return (
+      <Navigate
+        to={user?.role === "SUPER_ADMIN" ? "/platform" : "/"}
+        replace
+      />
+    );
   }
 
   return <Outlet />;

@@ -9,8 +9,8 @@ import {
 
 import { AppShell } from "../components/layout/AppShell";
 import { ProtectedRoute } from "../features/auth/ProtectedRoute";
-
-// Lazy-loaded pages
+import { PlatformUsagePage } from "../features/platform/PlatformUsagePage";
+// Authentication pages
 const LoginPage = lazy(() =>
   import("../features/auth/LoginPage").then((module) => ({
     default: module.LoginPage,
@@ -23,6 +23,7 @@ const RegisterPage = lazy(() =>
   }))
 );
 
+// Product pages
 const ProductCreatePage = lazy(() =>
   import("../features/products/ProductFormPage").then((module) => ({
     default: module.ProductCreatePage,
@@ -40,17 +41,20 @@ const ProductImportPage = lazy(() =>
     default: module.ProductImportPage,
   }))
 );
+
 const CategoryManagementPage = lazy(() =>
   import("../features/categories/CategoryManagementPage").then((module) => ({
     default: module.CategoryManagementPage,
   }))
 );
+
 const ProductDetailsPage = lazy(() =>
   import("../features/products/ProductDetailsPage").then((module) => ({
     default: module.ProductDetailsPage,
   }))
 );
 
+// Customer and subscription pages
 const CustomerManagementPage = lazy(() =>
   import("../features/customers/CustomerManagementPage").then((module) => ({
     default: module.CustomerManagementPage,
@@ -63,12 +67,22 @@ const SubscriptionBillingPage = lazy(() =>
   }))
 );
 
+// Settings pages
 const TaxInvoiceSettingsPage = lazy(() =>
   import("../features/settings/TaxInvoiceSettingsPage").then((module) => ({
     default: module.TaxInvoiceSettingsPage,
   }))
 );
 
+const NotificationPreferencesPage = lazy(() =>
+  import("../features/notifications/NotificationPreferencesPage").then(
+    (module) => ({
+      default: module.NotificationPreferencesPage,
+    })
+  )
+);
+
+// Warehouse and supplier pages
 const WarehouseManagementPage = lazy(() =>
   import("../features/warehouses/WarehouseManagementPage").then((module) => ({
     default: module.WarehouseManagementPage,
@@ -81,6 +95,19 @@ const SupplierManagementPage = lazy(() =>
   }))
 );
 
+const WarehouseInventoryPage = lazy(() =>
+  import("../features/inventory/WarehouseInventoryPage").then((module) => ({
+    default: module.WarehouseInventoryPage,
+  }))
+);
+
+const StockAlertsPage = lazy(() =>
+  import("../features/inventory/StockAlertsPage").then((module) => ({
+    default: module.StockAlertsPage,
+  }))
+);
+
+// Business workspace pages
 const BusinessDashboardPage = lazy(() =>
   import("../features/dashboard/BusinessDashboardPage").then((module) => ({
     default: module.BusinessDashboardPage,
@@ -99,15 +126,10 @@ const WorkspaceSelectionPage = lazy(() =>
   }))
 );
 
+// Operations pages
 const PurchaseManagementPage = lazy(() =>
   import("../features/purchases/PurchaseManagementPage").then((module) => ({
     default: module.PurchaseManagementPage,
-  }))
-);
-
-const WarehouseInventoryPage = lazy(() =>
-  import("../features/inventory/WarehouseInventoryPage").then((module) => ({
-    default: module.WarehouseInventoryPage,
   }))
 );
 
@@ -123,12 +145,7 @@ const InvoiceManagementPage = lazy(() =>
   }))
 );
 
-const StockAlertsPage = lazy(() =>
-  import("../features/inventory/StockAlertsPage").then((module) => ({
-    default: module.StockAlertsPage,
-  }))
-);
-
+// Notifications and audit
 const NotificationsPage = lazy(() =>
   import("../features/notifications/NotificationsPage").then((module) => ({
     default: module.NotificationsPage,
@@ -141,14 +158,7 @@ const AuditLogsPage = lazy(() =>
   }))
 );
 
-const NotificationPreferencesPage = lazy(() =>
-  import("../features/notifications/NotificationPreferencesPage").then(
-    (module) => ({
-      default: module.NotificationPreferencesPage,
-    })
-  )
-);
-
+// Analytics and forecasting
 const AnalyticsPage = lazy(() =>
   import("../features/analytics/AnalyticsPage").then((module) => ({
     default: module.AnalyticsPage,
@@ -166,11 +176,31 @@ const EmployeeManagementPage = lazy(() =>
     default: module.EmployeeManagementPage,
   }))
 );
+
 const ForecastingPage = lazy(() =>
   import("../features/forecasting/ForecastingPage").then((module) => ({
     default: module.ForecastingPage,
   }))
 );
+
+// Platform administration pages
+const PlatformDashboardPage = lazy(() =>
+  import("../features/platform/PlatformDashboardPage").then((module) => ({
+    default: module.PlatformDashboardPage,
+  }))
+);
+
+const BusinessAccountsPage = lazy(() =>
+  import("../features/platform/BusinessAccountsPage").then((module) => ({
+    default: module.BusinessAccountsPage,
+  }))
+);
+const SubscriptionsPage = lazy(() =>
+  import("../features/platform/SubscriptionsPage").then((module) => ({
+    default: module.SubscriptionsPage,
+  }))
+);
+// Business placeholder
 function BusinessPlaceholder() {
   return (
     <AppShell
@@ -185,20 +215,32 @@ function BusinessPlaceholder() {
   );
 }
 
-function PlatformPlaceholder() {
+// Platform placeholder for modules not implemented yet
+function PlatformModulePlaceholder({
+  title,
+}: {
+  title: string;
+}) {
   return (
     <AppShell
       mode="platform"
-      title="Platform Dashboard"
-      description="Super Admin platform workspace"
+      title={title}
+      description="Manage and monitor your StockPilot platform."
     >
-      <div className="rounded-xl border border-stock-border bg-stock-white p-6 text-sm text-stock-secondary-text">
-        Platform content area
+      <div className="rounded-2xl border border-stock-border bg-stock-white p-8">
+        <h2 className="text-lg font-semibold text-stock-deep-navy">
+          {title}
+        </h2>
+
+        <p className="mt-2 text-sm text-stock-secondary-text">
+          This module is coming soon. Your Super Admin workspace is active.
+        </p>
       </div>
     </AppShell>
   );
 }
 
+// Loading fallback
 function PageLoader() {
   return (
     <div className="flex min-h-[60vh] items-center justify-center">
@@ -214,53 +256,112 @@ export function AppRouter() {
     <BrowserRouter>
       <Suspense fallback={<PageLoader />}>
         <Routes>
+          {/* Public routes */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
 
+          {/* Authenticated business workspace */}
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<BusinessDashboardPage />} />
             <Route path="/workspaces" element={<WorkspaceSelectionPage />} />
             <Route path="/business/setup" element={<BusinessSetupPage />} />
+
+            {/* Products */}
             <Route path="/products" element={<ProductListPage />} />
             <Route path="/products/new" element={<ProductCreatePage />} />
             <Route path="/products/import" element={<ProductImportPage />} />
+
             <Route
               path="/products/:productId/edit"
               element={<ProductCreatePage />}
             />
+
             <Route
               path="/products/:productId"
               element={<ProductDetailsPage />}
             />
+
             <Route
               path="/products/*"
               element={<Navigate to="/products" replace />}
             />
-<Route
-  path="/categories/*"
-  element={<CategoryManagementPage />}
-/>            <Route path="/warehouses/*" element={<WarehouseManagementPage />} />
+
+            {/* Inventory */}
+            <Route path="/categories/*" element={<CategoryManagementPage />} />
+            <Route path="/warehouses/*" element={<WarehouseManagementPage />} />
             <Route path="/inventory/alerts" element={<StockAlertsPage />} />
             <Route path="/inventory/*" element={<WarehouseInventoryPage />} />
+
+            {/* Operations */}
             <Route path="/suppliers/*" element={<SupplierManagementPage />} />
             <Route path="/purchases/*" element={<PurchaseManagementPage />} />
             <Route path="/customers/*" element={<CustomerManagementPage />} />
             <Route path="/sales/*" element={<SalesManagementPage />} />
             <Route path="/invoices/*" element={<InvoiceManagementPage />} />
+
+            {/* Analytics */}
             <Route path="/analytics/*" element={<AnalyticsPage />} />
             <Route path="/reports/*" element={<ReportsPage />} />
-<Route path="/forecasting/*" element={<ForecastingPage />} />            <Route path="/employees/*" element={<EmployeeManagementPage />} />
+            <Route path="/forecasting/*" element={<ForecastingPage />} />
+            <Route path="/employees/*" element={<EmployeeManagementPage />} />
+
+            {/* Settings */}
             <Route
               path="/settings/notifications"
               element={<NotificationPreferencesPage />}
             />
-            <Route path="/settings/tax-invoice" element={<TaxInvoiceSettingsPage />} />
-            <Route path="/subscription/*" element={<SubscriptionBillingPage />} />
+
+            <Route
+              path="/settings/tax-invoice"
+              element={<TaxInvoiceSettingsPage />}
+            />
+
+            <Route
+              path="/subscription/*"
+              element={<SubscriptionBillingPage />}
+            />
+
+            {/* Notifications and audit */}
             <Route path="/notifications/*" element={<NotificationsPage />} />
             <Route path="/audit-logs/*" element={<AuditLogsPage />} />
-            <Route path="/platform/*" element={<PlatformPlaceholder />} />
           </Route>
 
+          {/* Super Admin workspace */}
+          <Route element={<ProtectedRoute allowedRoles={["SUPER_ADMIN"]} />}>
+            <Route path="/platform" element={<PlatformDashboardPage />} />
+
+            <Route
+              path="/platform/businesses"
+              element={<BusinessAccountsPage />}
+            />
+
+<Route
+  path="/platform/subscriptions"
+  element={<SubscriptionsPage />}
+/><Route
+  path="/platform/usage"
+  element={<PlatformUsagePage />}
+/>
+
+            <Route
+              path="/platform/support"
+              element={<PlatformModulePlaceholder title="Support Requests" />}
+            />
+
+            <Route
+              path="/platform/configuration"
+              element={
+                <PlatformModulePlaceholder title="System Configuration" />
+              }
+            />
+
+            <Route
+              path="/platform/analytics"
+              element={<PlatformModulePlaceholder title="Platform Analytics" />}
+            />
+          </Route>
+
+          {/* Unknown routes */}
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </Suspense>

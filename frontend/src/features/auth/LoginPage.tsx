@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import {
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signOut,
 } from "firebase/auth";
@@ -50,10 +51,14 @@ export function LoginPage() {
 
   const [serverError, setServerError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [resendSuccess, setResendSuccess] = useState("");
 
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -71,11 +76,53 @@ export function LoginPage() {
     }
 
     setUser(authenticatedUser);
-    navigate("/workspaces", { replace: true });
+    navigate(
+      authenticatedUser.role === "SUPER_ADMIN" ? "/platform" : "/workspaces",
+      { replace: true }
+    );
+  };
+
+  const handleResendVerification = async () => {
+    const email = getValues("email").trim().toLowerCase();
+    const password = getValues("password");
+    if (!email || !password) {
+      setServerError("Enter your email and password first to resend verification.");
+      return;
+    }
+
+    setResendingVerification(true);
+    setResendSuccess("");
+    setServerError("");
+
+    try {
+      const credential = await signInWithEmailAndPassword(auth, email, password);
+      if (credential.user.emailVerified) {
+        setNeedsVerification(false);
+        setResendSuccess("Your email is already verified. Please sign in again.");
+        await signOut(auth);
+        return;
+      }
+
+      await sendEmailVerification(credential.user);
+      await signOut(auth);
+      setResendSuccess(
+        "Verification email sent! Please check your inbox or spam folder."
+      );
+    } catch (error) {
+      setServerError(
+        error instanceof Error
+          ? error.message
+          : "Unable to resend verification email."
+      );
+    } finally {
+      setResendingVerification(false);
+    }
   };
 
   const onSubmit = async (values: LoginValues) => {
     setServerError("");
+    setResendSuccess("");
+    setNeedsVerification(false);
 
     try {
       const credential = await signInWithEmailAndPassword(
@@ -86,6 +133,7 @@ export function LoginPage() {
 
       if (!credential.user.emailVerified) {
         await signOut(auth);
+        setNeedsVerification(true);
 
         throw new Error(
           "Your email is not verified yet. Please check your inbox or spam folder and verify your email before logging in."
@@ -110,7 +158,10 @@ export function LoginPage() {
           // Existing MongoDB account: link its Firebase UID.
           const migrationResponse = await apiRequest<AuthResponse>(
             "/auth/firebase/migrate",
-            { method: "POST" }
+            {
+              method: "POST",
+              body: JSON.stringify({ password: values.password }),
+            }
           );
 
           completeLogin(migrationResponse);
@@ -164,22 +215,45 @@ export function LoginPage() {
         </p>
       </div>
 
+      {resendSuccess && (
+        <div
+          role="status"
+          className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-6 text-emerald-800"
+        >
+          {resendSuccess}
+        </div>
+      )}
+
       {serverError && (
         <div
           role="alert"
-          className="mb-5 flex gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700"
+          className="mb-5 flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700"
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="mt-0.5 h-5 w-5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 8v5m0 3h.01" />
-          </svg>
-          <span>{serverError}</span>
+          <div className="flex gap-3">
+            <svg
+              viewBox="0 0 24 24"
+              className="mt-0.5 h-5 w-5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v5m0 3h.01" />
+            </svg>
+            <span>{serverError}</span>
+          </div>
+          {needsVerification && (
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={resendingVerification}
+              className="self-start rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {resendingVerification
+                ? "Sending verification email..."
+                : "Resend verification email"}
+            </button>
+          )}
         </div>
       )}
 
