@@ -11,8 +11,9 @@ import Subscription, {
   BillingCycle,
   SubscriptionPlan,
 } from "../../models/Subscription";
+import SubscriptionHistory from "../../models/SubscriptionHistory";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
-import { SUBSCRIPTION_PLANS } from "./subscription.plans";
+import { getConfiguredSubscriptionPlans } from "./subscription.plans";
 
 const getRazorpay = (): Razorpay | null => {
   const key_id = process.env.RAZORPAY_KEY_ID;
@@ -88,7 +89,8 @@ export const createSubscriptionOrder = async (
       return;
     }
 
-    const selectedPlan = SUBSCRIPTION_PLANS[
+    const configuredPlans = await getConfiguredSubscriptionPlans();
+    const selectedPlan = configuredPlans[
       plan as SubscriptionPlan
     ];
 
@@ -331,7 +333,7 @@ export const verifySubscriptionPayment = async (
           paymentRecord.billingCycle
         );
 
-        activatedSubscription = await Subscription.findOneAndUpdate(
+        const updatedSubscription = await Subscription.findOneAndUpdate(
           { businessId },
           {
             $set: {
@@ -352,6 +354,24 @@ export const verifySubscriptionPayment = async (
             runValidators: true,
             session,
           }
+        );
+        activatedSubscription = updatedSubscription;
+        await SubscriptionHistory.create(
+          [
+            {
+              businessId: paymentRecord.businessId,
+              changedBy: paymentRecord.userId,
+              plan: paymentRecord.plan,
+              status: "ACTIVE",
+              billingCycle: paymentRecord.billingCycle,
+              amount: paymentRecord.amount,
+              currency: paymentRecord.currency,
+              startDate,
+              endDate,
+              source: "PAYMENT",
+            },
+          ],
+          { session }
         );
       });
     } finally {
@@ -493,6 +513,23 @@ export const handleRazorpayWebhook = async (
                   runValidators: true,
                   session,
                 }
+              );
+              await SubscriptionHistory.create(
+                [
+                  {
+                    businessId: paymentRecord.businessId,
+                    changedBy: paymentRecord.userId,
+                    plan: paymentRecord.plan,
+                    status: "ACTIVE",
+                    billingCycle: paymentRecord.billingCycle,
+                    amount: paymentRecord.amount,
+                    currency: paymentRecord.currency,
+                    startDate,
+                    endDate,
+                    source: "PAYMENT",
+                  },
+                ],
+                { session }
               );
             });
           } finally {

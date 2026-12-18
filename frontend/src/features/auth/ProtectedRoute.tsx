@@ -1,5 +1,4 @@
-
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./authContext";
 
 interface ProtectedRouteProps {
@@ -12,15 +11,9 @@ interface ProtectedRouteProps {
   >;
 }
 
-export function ProtectedRoute({
-  allowedRoles,
-}: ProtectedRouteProps) {
-  const {
-    user,
-    sessionStatus,
-    validateSession,
-    logout,
-  } = useAuth();
+export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
+  const { user, sessionStatus, validateSession, logout } = useAuth();
+  const location = useLocation();
 
   if (sessionStatus === "pending") {
     return (
@@ -76,13 +69,40 @@ export function ProtectedRoute({
     return <Navigate to="/login" replace />;
   }
 
+  if (
+    user?.mustChangePassword &&
+    location.pathname !== "/admin/change-password"
+  ) {
+    return <Navigate to="/admin/change-password" replace />;
+  }
+
   if (allowedRoles && (!user || !allowedRoles.includes(user.role))) {
     return (
       <Navigate
-        to={user?.role === "SUPER_ADMIN" ? "/platform" : "/"}
+        to={user?.role === "SUPER_ADMIN" ? "/admin/dashboard" : "/workspaces"}
         replace
       />
     );
+  }
+
+  return <Outlet />;
+}
+
+export function BusinessRoleRoute() {
+  const { user } = useAuth();
+
+  if (user?.role === "SUPER_ADMIN") {
+    return <Navigate to="/admin/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
+export function SuperAdminRoute() {
+  const { user } = useAuth();
+
+  if (user?.role !== "SUPER_ADMIN") {
+    return <Navigate to="/workspaces" replace />;
   }
 
   return <Outlet />;

@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Business, { IBusiness } from "../../models/Business";
 import Membership, { IMembership } from "../../models/Membership";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
+import PlatformSettings from "../../models/PlatformSettings";
 const SUPPORTED_CURRENCIES = new Set(["INR", "USD", "EUR", "GBP"]);
 export const createBusiness = async (
   req: AuthenticatedRequest,
@@ -10,6 +11,16 @@ export const createBusiness = async (
 ) => {
   let session: mongoose.ClientSession | undefined;
   try {
+    const platformSettings = await PlatformSettings.findOne({ key: "platform" })
+      .select("allowBusinessRegistration")
+      .lean();
+    if (platformSettings?.allowBusinessRegistration === false) {
+      return res.status(403).json({
+        success: false,
+        message: "New business registrations are temporarily disabled.",
+      });
+    }
+
     const { businessName, contactDetails, category, location, currency } =
       req.body;
     if (
@@ -202,6 +213,7 @@ export const listBusinesses = async (
         category: business.category,
         location: business.location,
         currency: business.currency,
+        status: business.status ?? "ACTIVE",
         membershipRole: membershipByBusinessId.get(
           business._id.toString()
         ),

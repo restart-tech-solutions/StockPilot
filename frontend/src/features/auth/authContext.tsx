@@ -32,6 +32,7 @@ export interface SessionUser {
     | "INVENTORY_MANAGER"
     | "SALES_EMPLOYEE"
     | "ACCOUNTANT";
+  mustChangePassword?: boolean;
 }
 
 export type SessionStatus =
@@ -57,6 +58,7 @@ interface AuthResponse {
     name: string;
     email: string;
     role: SessionUser["role"];
+    mustChangePassword?: boolean;
   };
 }
 
@@ -85,6 +87,7 @@ function normalizeUser(response: AuthResponse): SessionUser {
     name: response.user.name || "",
     email: response.user.email || "",
     role: response.user.role,
+    mustChangePassword: response.user.mustChangePassword ?? false,
   };
 }
 

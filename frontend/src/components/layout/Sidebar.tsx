@@ -71,13 +71,25 @@ const businessNavigation: NavigationGroup[] = [
 const platformNavigation: NavigationGroup[] = [
   {
     label: "",
-    items: [{ label: "Platform Dashboard", path: "/platform" }],
+    items: [{ label: "Dashboard", path: "/admin/dashboard" }],
   },
   {
-    label: "Platform",
+    label: "Administration",
     items: [
+      { label: "Businesses", path: "/admin/businesses" },
+      { label: "Users", path: "/admin/users" },
+      { label: "Subscriptions", path: "/admin/subscriptions" },
+      { label: "Payments", path: "/admin/payments" },
+      { label: "Analytics", path: "/admin/analytics" },
+      { label: "System Settings", path: "/admin/settings" },
+    ],
+  },
+  {
+    label: "Platform Tools",
+    items: [
+      { label: "Platform Dashboard", path: "/platform" },
       { label: "Business Accounts", path: "/platform/businesses" },
-      { label: "Subscriptions", path: "/platform/subscriptions" },
+      { label: "Platform Subscriptions", path: "/platform/subscriptions" },
       { label: "Platform Usage", path: "/platform/usage" },
       { label: "Support Requests", path: "/platform/support" },
       { label: "System Configuration", path: "/platform/configuration" },
@@ -141,10 +153,15 @@ export function Sidebar({ mode, open, onClose }: SidebarProps) {
     >
       <div className="flex h-16 shrink-0 items-center justify-between px-5">
         <NavLink
-          to={mode === "business" ? "/" : "/platform"}
-          className="text-lg font-semibold tracking-tight text-white"
+          to={mode === "business" ? "/" : "/admin/dashboard"}
+          className="flex items-center gap-3 text-lg font-semibold tracking-tight text-white"
         >
-          StockPilot
+          <img
+            src="/stockpilot-mark.svg"
+            alt=""
+            className="h-9 w-9 shrink-0"
+          />
+          <span>StockPilot</span>
         </NavLink>
 
         <button
@@ -200,7 +217,7 @@ export function Sidebar({ mode, open, onClose }: SidebarProps) {
                     <NavLink
                       key={item.path}
                       to={item.path}
-                      end={item.path === "/" || item.path === "/platform"}
+                      end={item.path === "/" || item.path === "/admin/dashboard"}
                       onClick={onClose}
                       className={({ isActive }) =>
                         [

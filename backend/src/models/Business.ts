@@ -3,6 +3,7 @@ import mongoose, { Document, Schema } from "mongoose";
 export interface IBusiness extends Document {
   businessName: string;
   ownerId: mongoose.Types.ObjectId;
+  status: "ACTIVE" | "INACTIVE" | "SUSPENDED";
   contactDetails: {
     email?: string;
     phone?: string;
@@ -25,6 +26,12 @@ const businessSchema = new Schema<IBusiness>(
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      index: true,
+    },
+    status: {
+      type: String,
+      enum: ["ACTIVE", "INACTIVE", "SUSPENDED"],
+      default: "ACTIVE",
       index: true,
     },
 

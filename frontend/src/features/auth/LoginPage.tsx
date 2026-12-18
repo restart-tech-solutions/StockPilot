@@ -12,6 +12,7 @@ import {
 import { auth } from "../../config/firebase";
 import {
   apiRequest,
+  setStoredToken,
   StockPilotApiError,
 } from "../../services/api";
 import { AuthLayout } from "./AuthLayout";
@@ -27,12 +28,14 @@ type LoginValues = z.infer<typeof loginSchema>;
 interface AuthResponse {
   success: boolean;
   message?: string;
+  token?: string;
   user: {
     id?: string;
     userId?: string;
     name: string;
     email: string;
     role: SessionUser["role"];
+    mustChangePassword?: boolean;
   };
 }
 
@@ -42,6 +45,7 @@ function normalizeUser(response: AuthResponse): SessionUser {
     name: response.user.name || "",
     email: response.user.email || "",
     role: response.user.role,
+    mustChangePassword: response.user.mustChangePassword ?? false,
   };
 }
 
@@ -64,7 +68,7 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
   });
 
-  const completeLogin = (response: AuthResponse) => {
+  const completeLogin = async (response: AuthResponse) => {
     if (!response.success || !response.user) {
       throw new Error(response.message || "Authentication failed.");
     }
@@ -75,9 +79,18 @@ export function LoginPage() {
       throw new Error("Invalid user profile received from server.");
     }
 
+    if (response.token) {
+      await signOut(auth);
+      setStoredToken(response.token);
+    }
+
     setUser(authenticatedUser);
     navigate(
-      authenticatedUser.role === "SUPER_ADMIN" ? "/platform" : "/workspaces",
+      authenticatedUser.role === "SUPER_ADMIN"
+        ? authenticatedUser.mustChangePassword
+          ? "/admin/change-password"
+          : "/admin/dashboard"
+        : "/workspaces",
       { replace: true }
     );
   };
@@ -125,6 +138,25 @@ export function LoginPage() {
     setNeedsVerification(false);
 
     try {
+      try {
+        const legacyResponse = await apiRequest<AuthResponse>("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: values.email.trim().toLowerCase(),
+            password: values.password,
+          }),
+        });
+        await completeLogin(legacyResponse);
+        return;
+      } catch (legacyError) {
+        if (
+          !(legacyError instanceof StockPilotApiError) ||
+          legacyError.status !== 401
+        ) {
+          throw legacyError;
+        }
+      }
+
       const credential = await signInWithEmailAndPassword(
         auth,
         values.email.trim().toLowerCase(),
@@ -147,7 +179,7 @@ export function LoginPage() {
           { method: "POST" }
         );
 
-        completeLogin(response);
+        await completeLogin(response);
         return;
       } catch (syncError) {
         if (!(syncError instanceof StockPilotApiError)) {
@@ -164,7 +196,7 @@ export function LoginPage() {
             }
           );
 
-          completeLogin(migrationResponse);
+          await completeLogin(migrationResponse);
           return;
         }
 
@@ -178,7 +210,7 @@ export function LoginPage() {
             }
           );
 
-          completeLogin(registrationResponse);
+          await completeLogin(registrationResponse);
           return;
         }
 

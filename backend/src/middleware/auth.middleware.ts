@@ -5,6 +5,8 @@ import mongoose from "mongoose";
 import User, { UserRole } from "../models/User";
 import Membership from "../models/Membership";
 import { firebaseAuth } from "../config/firebaseAdmin";
+import Business from "../models/Business";
+import { SUPER_ADMIN_EMAIL } from "../constants/superAdmin";
 
 export type BusinessRole =
   | "BUSINESS_OWNER"
@@ -16,6 +18,8 @@ export interface AuthenticatedRequest extends Request {
   user?: {
     userId: string;
     role: UserRole;
+    email?: string;
+    mustChangePassword?: boolean;
   };
   businessMembership?: {
     businessId: string;
@@ -25,7 +29,6 @@ export interface AuthenticatedRequest extends Request {
 
 interface JwtPayload {
   userId: string;
-  role: UserRole;
 }
 
 export const authenticateUser = async (
@@ -47,22 +50,49 @@ export const authenticateUser = async (
     const token = authHeader.split(" ")[1];
     const jwtSecret = process.env.JWT_SECRET;
 
-    // Legacy JWT authentication
+    // Load authorization state from MongoDB instead of trusting JWT role claims.
     if (jwtSecret) {
+      let decoded: JwtPayload | null = null;
+
       try {
-        const decoded = jwt.verify(token, jwtSecret) as JwtPayload;
+        decoded = jwt.verify(token, jwtSecret) as JwtPayload;
+      } catch {
+        decoded = null;
+      }
 
-        if (decoded?.userId && decoded?.role) {
-          req.user = {
-            userId: decoded.userId,
-            role: decoded.role,
-          };
+      if (decoded?.userId) {
+        const user = await User.findById(decoded.userId)
+          .select("_id email role isActive mustChangePassword")
+          .lean();
 
-          next();
+        if (!user || user.isActive === false) {
+          res.status(403).json({
+            success: false,
+            message: "This StockPilot account is inactive or unavailable.",
+          });
           return;
         }
-      } catch {
-        // Continue to Firebase verification.
+
+        if (
+          user.role === "SUPER_ADMIN" &&
+          user.email.toLowerCase() !== SUPER_ADMIN_EMAIL
+        ) {
+          res.status(403).json({
+            success: false,
+            message: "Super Admin account is not authorized.",
+          });
+          return;
+        }
+
+        req.user = {
+          userId: user._id.toString(),
+          role: user.role,
+          email: user.email,
+          mustChangePassword: user.mustChangePassword,
+        };
+
+        next();
+        return;
       }
     }
 
@@ -89,7 +119,7 @@ export const authenticateUser = async (
       return;
     }
 
-    if (!user.isActive) {
+    if (user.isActive === false) {
       res.status(403).json({
         success: false,
         message: "This StockPilot account is inactive.",
@@ -97,9 +127,19 @@ export const authenticateUser = async (
       return;
     }
 
+    if (user.role === "SUPER_ADMIN") {
+      res.status(403).json({
+        success: false,
+        message: "Super Admin accounts must use the StockPilot login.",
+      });
+      return;
+    }
+
     req.user = {
       userId: user._id.toString(),
       role: user.role,
+      email: user.email,
+      mustChangePassword: user.mustChangePassword,
     };
 
     next();
@@ -145,6 +185,23 @@ export const requireBusinessAccess = (...allowedRoles: BusinessRole[]) => {
       return;
     }
 
+    if (req.user.role === "SUPER_ADMIN") {
+      res.status(403).json({
+        success: false,
+        message: "Super Admin accounts cannot access business workspaces.",
+      });
+      return;
+    }
+
+    if (req.user.mustChangePassword) {
+      res.status(403).json({
+        success: false,
+        code: "PASSWORD_CHANGE_REQUIRED",
+        message: "Change your password before accessing StockPilot.",
+      });
+      return;
+    }
+
     const bodyBusinessId =
       typeof req.body?.businessId === "string"
         ? req.body.businessId
@@ -181,6 +238,26 @@ export const requireBusinessAccess = (...allowedRoles: BusinessRole[]) => {
         res.status(403).json({
           success: false,
           message: "You do not have access to this business",
+        });
+        return;
+      }
+
+      const business = await Business.findById(businessId)
+        .select("_id status")
+        .lean();
+
+      if (!business) {
+        res.status(404).json({
+          success: false,
+          message: "Business workspace not found.",
+        });
+        return;
+      }
+
+      if (business.status && business.status !== "ACTIVE") {
+        res.status(403).json({
+          success: false,
+          message: "This business workspace is inactive or suspended.",
         });
         return;
       }
@@ -237,11 +314,31 @@ export const authorizeSuperAdmin = async (
       return;
     }
 
+    if (
+      req.user.role !== "SUPER_ADMIN" ||
+      req.user.email?.toLowerCase() !== SUPER_ADMIN_EMAIL
+    ) {
+      res.status(403).json({
+        success: false,
+        message: "Super Admin access is required.",
+      });
+      return;
+    }
+
+    if (req.user.mustChangePassword) {
+      res.status(403).json({
+        success: false,
+        code: "PASSWORD_CHANGE_REQUIRED",
+        message: "Change your bootstrap password before accessing admin features.",
+      });
+      return;
+    }
+
     const user = await User.findById(req.user.userId)
-      .select("_id role isActive")
+      .select("_id email role isActive mustChangePassword")
       .lean();
 
-    if (!user || !user.isActive) {
+    if (!user || user.isActive === false) {
       res.status(403).json({
         success: false,
         message: "Your account is inactive or unavailable.",
@@ -249,10 +346,22 @@ export const authorizeSuperAdmin = async (
       return;
     }
 
-    if (user.role !== "SUPER_ADMIN") {
+    if (
+      user.role !== "SUPER_ADMIN" ||
+      user.email.toLowerCase() !== SUPER_ADMIN_EMAIL
+    ) {
       res.status(403).json({
         success: false,
         message: "Super Admin access is required.",
+      });
+      return;
+    }
+
+    if (user.mustChangePassword) {
+      res.status(403).json({
+        success: false,
+        code: "PASSWORD_CHANGE_REQUIRED",
+        message: "Change your bootstrap password before accessing admin features.",
       });
       return;
     }

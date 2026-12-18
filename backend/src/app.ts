@@ -27,6 +27,8 @@ import reportRoutes from "./modules/reports/report.routes";
 import forecastingRoutes from "./modules/forecasting/forecasting.routes";
 import subscriptionRoutes from "./modules/subscriptions/subscription.routes";
 import platformRoutes from "./modules/platform/platform.routes";
+import adminRoutes from "./modules/admin/admin.routes";
+import PlatformSettings from "./models/PlatformSettings";
 const app: Application = express();
 
 // Middleware
@@ -42,7 +44,45 @@ app.use(
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use("/api/forecasting", forecastingRoutes);
+
+app.use(async (req, res, next) => {
+  if (req.method === "OPTIONS" || req.path === "/api/health") {
+    next();
+    return;
+  }
+
+  try {
+    const settings = await PlatformSettings.findOne({ key: "platform" })
+      .select("maintenanceMode")
+      .lean();
+
+    if (
+      settings?.maintenanceMode &&
+      ![
+        "/api/health",
+        "/api/auth/login",
+        "/api/auth/me",
+        "/api/auth/change-password",
+        "/api/auth/firebase/sync",
+      ].includes(req.path) &&
+      !req.path.startsWith("/api/admin/")
+    ) {
+      res.status(503).json({
+        success: false,
+        message: "StockPilot is temporarily in maintenance mode.",
+      });
+      return;
+    }
+
+    next();
+  } catch (error) {
+    console.error("Platform Availability Check Error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Unable to verify platform availability.",
+    });
+  }
+});
 // Health Check
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
@@ -55,6 +95,8 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/subscriptions", subscriptionRoutes);
 app.use("/api/platform", platformRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/forecasting", forecastingRoutes);
 // Business Management sub-resources (mounted before /api/business to prevent :businessId shadowing)
 app.use("/api/business/tax-invoice-settings", taxInvoiceSettingsRoutes);
 app.use("/api/business/measurement-units", measurementUnitRoutes);

@@ -1,20 +1,29 @@
 import { Request, Response } from "express";
 import mongoose from "mongoose";
 import Subscription from "../../models/Subscription";
-import { SUBSCRIPTION_PLANS } from "./subscription.plans";
+import { getConfiguredSubscriptionPlans } from "./subscription.plans";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 
-export const getSubscriptionPlans = (
+export const getSubscriptionPlans = async (
   _req: Request,
   res: Response
-): void => {
-  res.status(200).json({
-    success: true,
-    plans: Object.entries(SUBSCRIPTION_PLANS).map(([key, plan]) => ({
-      id: key,
-      ...plan,
-    })),
-  });
+): Promise<void> => {
+  try {
+    const plans = await getConfiguredSubscriptionPlans();
+    res.status(200).json({
+      success: true,
+      plans: Object.entries(plans).map(([key, plan]) => ({
+        id: key,
+        ...plan,
+      })),
+    });
+  } catch (error) {
+    console.error("Get Subscription Plans Error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to retrieve subscription plans.",
+    });
+  }
 };
 
 export const getCurrentSubscription = async (
@@ -46,7 +55,7 @@ export const getCurrentSubscription = async (
       });
     }
 
-    const plan = SUBSCRIPTION_PLANS[subscription.plan];
+    const plan = (await getConfiguredSubscriptionPlans())[subscription.plan];
 
     res.status(200).json({
       success: true,

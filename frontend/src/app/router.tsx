@@ -8,9 +8,13 @@ import {
 } from "react-router-dom";
 
 import { AppShell } from "../components/layout/AppShell";
-import { ProtectedRoute } from "../features/auth/ProtectedRoute";
+import {
+  BusinessRoleRoute,
+  ProtectedRoute,
+  SuperAdminRoute,
+} from "../features/auth/ProtectedRoute";
 import { PlatformUsagePage } from "../features/platform/PlatformUsagePage";
-// Authentication pages
+// Lazy-loaded pages
 const LoginPage = lazy(() =>
   import("../features/auth/LoginPage").then((module) => ({
     default: module.LoginPage,
@@ -182,7 +186,6 @@ const ForecastingPage = lazy(() =>
     default: module.ForecastingPage,
   }))
 );
-
 // Platform administration pages
 const PlatformDashboardPage = lazy(() =>
   import("../features/platform/PlatformDashboardPage").then((module) => ({
@@ -240,6 +243,47 @@ function PlatformModulePlaceholder({
   );
 }
 
+const AdminDashboardPage = lazy(() =>
+  import("../modules/admin/pages/AdminDashboardPage").then((module) => ({
+    default: module.AdminDashboardPage,
+  }))
+);
+const BusinessManagementPage = lazy(() =>
+  import("../modules/admin/pages/BusinessManagementPage").then((module) => ({
+    default: module.BusinessManagementPage,
+  }))
+);
+const UserManagementPage = lazy(() =>
+  import("../modules/admin/pages/UserManagementPage").then((module) => ({
+    default: module.UserManagementPage,
+  }))
+);
+const SubscriptionManagementPage = lazy(() =>
+  import("../modules/admin/pages/BillingManagementPages").then((module) => ({
+    default: module.SubscriptionManagementPage,
+  }))
+);
+const PaymentManagementPage = lazy(() =>
+  import("../modules/admin/pages/BillingManagementPages").then((module) => ({
+    default: module.PaymentManagementPage,
+  }))
+);
+const AdminAnalyticsPage = lazy(() =>
+  import("../modules/admin/pages/AdminAnalyticsPage").then((module) => ({
+    default: module.AdminAnalyticsPage,
+  }))
+);
+const AdminSettingsPage = lazy(() =>
+  import("../modules/admin/pages/AdminSettingsPage").then((module) => ({
+    default: module.AdminSettingsPage,
+  }))
+);
+const PasswordChangePage = lazy(() =>
+  import("../modules/admin/pages/PasswordChangePage").then((module) => ({
+    default: module.PasswordChangePage,
+  }))
+);
+
 // Loading fallback
 function PageLoader() {
   return (
@@ -262,33 +306,32 @@ export function AppRouter() {
 
           {/* Authenticated business workspace */}
           <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<BusinessDashboardPage />} />
-            <Route path="/workspaces" element={<WorkspaceSelectionPage />} />
-            <Route path="/business/setup" element={<BusinessSetupPage />} />
+            <Route element={<BusinessRoleRoute />}>
+              <Route path="/" element={<BusinessDashboardPage />} />
+              <Route path="/workspaces" element={<WorkspaceSelectionPage />} />
+              <Route path="/workspace" element={<Navigate to="/workspaces" replace />} />
+              <Route path="/business/setup" element={<BusinessSetupPage />} />
 
-            {/* Products */}
-            <Route path="/products" element={<ProductListPage />} />
-            <Route path="/products/new" element={<ProductCreatePage />} />
-            <Route path="/products/import" element={<ProductImportPage />} />
+              {/* Products */}
+              <Route path="/products" element={<ProductListPage />} />
+              <Route path="/products/new" element={<ProductCreatePage />} />
+              <Route path="/products/import" element={<ProductImportPage />} />
 
-            <Route
-              path="/products/:productId/edit"
-              element={<ProductCreatePage />}
-            />
-
-            <Route
-              path="/products/:productId"
-              element={<ProductDetailsPage />}
-            />
-
-            <Route
-              path="/products/*"
-              element={<Navigate to="/products" replace />}
-            />
-
-            {/* Inventory */}
-            <Route path="/categories/*" element={<CategoryManagementPage />} />
-            <Route path="/warehouses/*" element={<WarehouseManagementPage />} />
+              <Route
+                path="/products/:productId/edit"
+                element={<ProductCreatePage />}
+              />
+              <Route
+                path="/products/:productId"
+                element={<ProductDetailsPage />}
+              />
+              <Route
+                path="/products/*"
+                element={<Navigate to="/products" replace />}
+              />
+              {/* Inventory */}
+              <Route path="/categories/*" element={<CategoryManagementPage />} />
+              <Route path="/warehouses/*" element={<WarehouseManagementPage />} />
             <Route path="/inventory/alerts" element={<StockAlertsPage />} />
             <Route path="/inventory/*" element={<WarehouseInventoryPage />} />
 
@@ -324,6 +367,18 @@ export function AppRouter() {
             {/* Notifications and audit */}
             <Route path="/notifications/*" element={<NotificationsPage />} />
             <Route path="/audit-logs/*" element={<AuditLogsPage />} />
+            </Route>
+            <Route element={<SuperAdminRoute />}>
+              <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+              <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+              <Route path="/admin/businesses" element={<BusinessManagementPage />} />
+              <Route path="/admin/users" element={<UserManagementPage />} />
+              <Route path="/admin/subscriptions" element={<SubscriptionManagementPage />} />
+              <Route path="/admin/payments" element={<PaymentManagementPage />} />
+              <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
+              <Route path="/admin/settings" element={<AdminSettingsPage />} />
+              <Route path="/admin/change-password" element={<PasswordChangePage />} />
+            </Route>
           </Route>
 
           {/* Super Admin workspace */}

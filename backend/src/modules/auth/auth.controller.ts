@@ -6,6 +6,15 @@ import crypto from "crypto";
 import User from "../../models/User";
 import { firebaseAuth } from "../../config/firebaseAdmin";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
+import { SUPER_ADMIN_EMAIL } from "../../constants/superAdmin";
+import PlatformSettings from "../../models/PlatformSettings";
+
+async function isBusinessRegistrationAllowed(): Promise<boolean> {
+  const settings = await PlatformSettings.findOne({ key: "platform" })
+    .select("allowBusinessRegistration")
+    .lean();
+  return settings?.allowBusinessRegistration !== false;
+}
 
 // Extract Firebase bearer token
 function extractBearerToken(req: Request): string | null {
@@ -71,6 +80,20 @@ export const registerUser = async (req: Request, res: Response) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (normalizedEmail === SUPER_ADMIN_EMAIL) {
+      return res.status(409).json({
+        success: false,
+        message: "This email is reserved for the platform administrator.",
+      });
+    }
+
+    if (!(await isBusinessRegistrationAllowed())) {
+      return res.status(403).json({
+        success: false,
+        message: "New StockPilot registrations are temporarily disabled.",
+      });
+    }
 
     const existingUser = await User.findOne({
       email: normalizedEmail,
@@ -145,7 +168,7 @@ export const loginUser = async (req: Request, res: Response) => {
       email: normalizedEmail,
     }).select("+password");
 
-    if (!user || !user.isActive) {
+    if (!user || user.isActive === false) {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password",
@@ -163,6 +186,9 @@ export const loginUser = async (req: Request, res: Response) => {
         message: "Invalid email or password",
       });
     }
+
+    user.lastLoginAt = new Date();
+    await user.save();
 
     const jwtSecret = process.env.JWT_SECRET;
 
@@ -191,6 +217,7 @@ export const loginUser = async (req: Request, res: Response) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        mustChangePassword: user.mustChangePassword,
       },
     });
   } catch (error) {
@@ -238,6 +265,7 @@ export const getMe = async (
         name: user.name,
         email: user.email,
         role: user.role,
+        mustChangePassword: user.mustChangePassword,
       },
     });
   } catch (error) {
@@ -260,6 +288,20 @@ export const firebaseRegisterUser = async (
 ) => {
   try {
     const { decodedToken, email } = await verifyFirebaseToken(req);
+
+    if (email === SUPER_ADMIN_EMAIL) {
+      return res.status(403).json({
+        success: false,
+        message: "This account must use the StockPilot login.",
+      });
+    }
+
+    if (!(await isBusinessRegistrationAllowed())) {
+      return res.status(403).json({
+        success: false,
+        message: "New StockPilot registrations are temporarily disabled.",
+      });
+    }
 
     const existingByUid = await User.findOne({
       firebaseUid: decodedToken.uid,
@@ -371,6 +413,13 @@ export const migrateLegacyAccount = async (
 ) => {
   try {
     const { decodedToken, email } = await verifyFirebaseToken(req);
+
+    if (email === SUPER_ADMIN_EMAIL) {
+      return res.status(403).json({
+        success: false,
+        message: "This account cannot be linked through Firebase migration.",
+      });
+    }
 
     // Find the existing account using the verified Firebase email.
     const user = await User.findOne({ email });
@@ -509,12 +558,22 @@ export const firebaseSyncUser = async (
     });
 
     if (user) {
+      if (user.role === "SUPER_ADMIN") {
+        return res.status(403).json({
+          success: false,
+          message: "This account must use the StockPilot login.",
+        });
+      }
+
       if (!user.isActive) {
         return res.status(403).json({
           success: false,
           message: "This StockPilot account is inactive.",
         });
       }
+
+      user.lastLoginAt = new Date();
+      await user.save();
 
       return res.status(200).json({
         success: true,
@@ -645,6 +704,7 @@ export const changeLegacyPassword = async (
     }
 
     user.password = await bcrypt.hash(newPassword, 12);
+    user.mustChangePassword = false;
     await user.save();
 
     return res.status(200).json({

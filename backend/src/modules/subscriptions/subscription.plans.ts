@@ -1,4 +1,5 @@
 import { SubscriptionPlan } from "../../models/Subscription";
+import PlatformSettings from "../../models/PlatformSettings";
 
 export interface PlanConfiguration {
   name: string;
@@ -79,3 +80,26 @@ export const SUBSCRIPTION_PLANS: Record<
     ],
   },
 };
+
+export async function getConfiguredSubscriptionPlans(): Promise<
+  typeof SUBSCRIPTION_PLANS
+> {
+  const settings = await PlatformSettings.findOne({ key: "platform" })
+    .select("subscriptionPricing")
+    .lean();
+  const pricing = settings?.subscriptionPricing;
+
+  return Object.fromEntries(
+    Object.entries(SUBSCRIPTION_PLANS).map(([id, plan]) => {
+      const configured = pricing?.[id];
+      return [
+        id,
+        {
+          ...plan,
+          monthlyPrice: configured?.monthlyPrice ?? plan.monthlyPrice,
+          yearlyPrice: configured?.yearlyPrice ?? plan.yearlyPrice,
+        },
+      ];
+    })
+  ) as typeof SUBSCRIPTION_PLANS;
+}

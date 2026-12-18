@@ -111,19 +111,11 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 function LinkBrand() {
   return (
     <div className="flex items-center gap-3">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#153B75] text-white shadow-lg shadow-blue-900/15">
-        <svg
-          viewBox="0 0 24 24"
-          className="h-6 w-6"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        >
-          <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" />
-          <path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12.1V21" />
-          <path d="m8 5.3 8 4.5" />
-        </svg>
-      </div>
+      <img
+        src="/stockpilot-mark.svg"
+        alt=""
+        className="h-11 w-11 shadow-lg shadow-blue-900/15"
+      />
 
       <div>
         <p className="text-xl font-bold tracking-tight text-[#10213D]">

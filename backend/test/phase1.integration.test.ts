@@ -22,11 +22,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
 import request from "supertest";
 import ExcelJS from "exceljs";
 import { createHash } from "crypto";
 
 import app from "../src/app";
+import { bootstrapSuperAdmin } from "../src/modules/auth/superAdminBootstrap";
 import User from "../src/models/User";
 import Business from "../src/models/Business";
 import Membership from "../src/models/Membership";
@@ -57,6 +59,8 @@ let ownerBusinessId = "";
 let secondToken = "";
 let secondId = "";
 let secondBusinessId = "";
+let superAdminToken = "";
+let superAdminId = "";
 
 test("Phase 1 integration suite", async (suite) => {
   await suite.test("connects to the dedicated test database", async () => {
@@ -138,6 +142,90 @@ await InventoryMovement.createIndexes();  });
     assert.equal(valid.status, 200);
   });
 
+  await suite.test("secures the single Super Admin identity and common login", async () => {
+    const publicRegistration = await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Unexpected Admin",
+        email: "pjpawan007@gmail.com",
+        password: "BootstrapPass123!",
+      });
+    assert.equal(publicRegistration.status, 409);
+
+    await assert.rejects(
+      User.create({
+        name: "Unauthorized Admin",
+        email: "another-admin@stockpilot.test",
+        password: await bcrypt.hash("AnotherPass123!", 12),
+        role: "SUPER_ADMIN",
+      })
+    );
+
+    process.env.SUPER_ADMIN_BOOTSTRAP_PASSWORD = "BootstrapPass123!";
+    await bootstrapSuperAdmin();
+    await bootstrapSuperAdmin();
+    const admin = await User.findOne({ email: "pjpawan007@gmail.com" })
+      .select("+password");
+    assert.ok(admin);
+    assert.equal(admin.role, "SUPER_ADMIN");
+    assert.equal(admin.mustChangePassword, true);
+    assert.equal(await bcrypt.compare("BootstrapPass123!", admin.password), true);
+    superAdminId = admin._id.toString();
+
+    const login = await request(app).post("/api/auth/login").send({
+      email: "pjpawan007@gmail.com",
+      password: "BootstrapPass123!",
+    });
+    assert.equal(login.status, 200);
+    assert.equal(login.body.user.role, "SUPER_ADMIN");
+    assert.equal(login.body.user.mustChangePassword, true);
+    assert.equal("password" in login.body.user, false);
+    superAdminToken = login.body.token;
+
+    const blockedUntilPasswordChanged = await request(app)
+      .get("/api/admin/overview")
+      .set("Authorization", `Bearer ${superAdminToken}`);
+    assert.equal(blockedUntilPasswordChanged.status, 403);
+    assert.equal(blockedUntilPasswordChanged.body.code, "PASSWORD_CHANGE_REQUIRED");
+
+    const changedPassword = await request(app)
+      .post("/api/auth/change-password")
+      .set("Authorization", `Bearer ${superAdminToken}`)
+      .send({
+        currentPassword: "BootstrapPass123!",
+        newPassword: "NewAdminPass456!",
+      });
+    assert.equal(changedPassword.status, 200);
+
+    const regularUserDenied = await request(app)
+      .get("/api/admin/overview")
+      .set("Authorization", `Bearer ${ownerToken}`);
+    assert.equal(regularUserDenied.status, 403);
+
+    const forgedRoleToken = jwt.sign(
+      { userId: ownerId, role: "SUPER_ADMIN" },
+      process.env.JWT_SECRET!
+    );
+    const forgedRoleDenied = await request(app)
+      .get("/api/admin/overview")
+      .set("Authorization", `Bearer ${forgedRoleToken}`);
+    assert.equal(forgedRoleDenied.status, 403);
+
+    const forgedBusinessRoleToken = jwt.sign(
+      { userId: superAdminId, role: "BUSINESS_OWNER" },
+      process.env.JWT_SECRET!
+    );
+    const adminData = await request(app)
+      .get("/api/admin/overview")
+      .set("Authorization", `Bearer ${forgedBusinessRoleToken}`);
+    assert.equal(adminData.status, 200);
+
+    const superAdminBusinessAccess = await request(app)
+      .get(`/api/products?businessId=${new mongoose.Types.ObjectId().toString()}`)
+      .set("Authorization", `Bearer ${superAdminToken}`);
+    assert.equal(superAdminBusinessAccess.status, 403);
+  });
+
   await suite.test("creates isolated owner businesses and memberships", async () => {
     const ownerCreate = await request(app)
       .post("/api/business")
@@ -170,6 +258,26 @@ await InventoryMovement.createIndexes();  });
       });
     assert.equal(secondCreate.status, 201);
     secondBusinessId = secondCreate.body.business.id;
+  });
+
+  await suite.test("suspending a business blocks member access without deleting data", async () => {
+    const suspended = await request(app)
+      .patch(`/api/admin/businesses/${ownerBusinessId}/status`)
+      .set("Authorization", `Bearer ${superAdminToken}`)
+      .send({ status: "SUSPENDED" });
+    assert.equal(suspended.status, 200);
+
+    const blocked = await request(app)
+      .get(`/api/products?businessId=${ownerBusinessId}`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    assert.equal(blocked.status, 403);
+    assert.equal(await Business.countDocuments({ _id: ownerBusinessId }), 1);
+
+    const reactivated = await request(app)
+      .patch(`/api/admin/businesses/${ownerBusinessId}/status`)
+      .set("Authorization", `Bearer ${superAdminToken}`)
+      .send({ status: "ACTIVE" });
+    assert.equal(reactivated.status, 200);
   });
 
   await suite.test("lists and retrieves only accessible businesses", async () => {

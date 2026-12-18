@@ -1,5 +1,6 @@
 
 import mongoose, { Document, Schema } from "mongoose";
+import { SUPER_ADMIN_EMAIL } from "../constants/superAdmin";
 
 export type UserRole =
   | "SUPER_ADMIN"
@@ -15,6 +16,8 @@ export interface IUser extends Document {
   firebaseUid?: string;
   role: UserRole;
   isActive: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt?: Date;
 }
 
 const userSchema = new Schema<IUser>(
@@ -61,9 +64,31 @@ const userSchema = new Schema<IUser>(
       type: Boolean,
       default: true,
     },
+    mustChangePassword: {
+      type: Boolean,
+      default: false,
+    },
+    lastLoginAt: Date,
   },
   {
     timestamps: true,
+  }
+);
+
+userSchema.pre("validate", function () {
+  if (
+    this.role === "SUPER_ADMIN" &&
+    this.email?.trim().toLowerCase() !== SUPER_ADMIN_EMAIL
+  ) {
+    this.invalidate("email", "Only the configured Super Admin email may use this role.");
+  }
+});
+
+userSchema.index(
+  { role: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { role: "SUPER_ADMIN" },
   }
 );
 
