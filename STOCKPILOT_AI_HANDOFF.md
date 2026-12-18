@@ -65,12 +65,20 @@ Typical backend environment variables:
 - `PORT`
 - `MONGODB_URI`
 - `JWT_SECRET`
+- `SUPER_ADMIN_BOOTSTRAP_PASSWORD`
+- `SUPER_ADMIN_FORCE_PASSWORD_RESET` (one-time password reset only; remove after deployment)
 - Firebase Admin credentials used by `backend/src/config/firebaseAdmin.ts`
 - `RAZORPAY_KEY_ID`
 - `RAZORPAY_KEY_SECRET`
 - `RAZORPAY_WEBHOOK_SECRET`
 
 Never commit real credentials. Use environment variables and local `.env` files.
+
+For a one-time production Super Admin password reset, set
+`SUPER_ADMIN_BOOTSTRAP_PASSWORD` and `SUPER_ADMIN_FORCE_PASSWORD_RESET=true`
+in the backend host's private environment, then deploy/restart once. The server
+hashes the password, forces a password change at next login, and logs no
+credential. Remove the reset flag and redeploy immediately after the reset.
 
 ### 2.2 Frontend
 

@@ -3438,6 +3438,57 @@ const second = await createCustomer("CRUDCustomer Two", "two@customer.test");   
     assert.equal(await Customer.exists({ _id: customerId }), null);
   });
 
+  await suite.test("resets the Super Admin password only when explicitly enabled", async () => {
+    const resetPassword = "ResetAdminPass789!";
+    const previousBootstrapPassword = process.env.SUPER_ADMIN_BOOTSTRAP_PASSWORD;
+    const previousResetFlag = process.env.SUPER_ADMIN_FORCE_PASSWORD_RESET;
+    const originalAdmin = await User.findById(superAdminId).select("+password");
+    assert.ok(originalAdmin);
+
+    try {
+      process.env.SUPER_ADMIN_BOOTSTRAP_PASSWORD = resetPassword;
+      delete process.env.SUPER_ADMIN_FORCE_PASSWORD_RESET;
+      await bootstrapSuperAdmin();
+
+      const unchangedAdmin = await User.findById(superAdminId).select("+password");
+      assert.ok(unchangedAdmin);
+      assert.equal(
+        await bcrypt.compare("NewAdminPass456!", unchangedAdmin.password),
+        true
+      );
+      assert.equal(unchangedAdmin.mustChangePassword, false);
+
+      process.env.SUPER_ADMIN_FORCE_PASSWORD_RESET = "true";
+      await bootstrapSuperAdmin();
+
+      const resetAdmin = await User.findById(superAdminId).select("+password");
+      assert.ok(resetAdmin);
+      assert.equal(await bcrypt.compare(resetPassword, resetAdmin.password), true);
+      assert.equal(resetAdmin.mustChangePassword, true);
+    } finally {
+      if (previousBootstrapPassword === undefined) {
+        delete process.env.SUPER_ADMIN_BOOTSTRAP_PASSWORD;
+      } else {
+        process.env.SUPER_ADMIN_BOOTSTRAP_PASSWORD = previousBootstrapPassword;
+      }
+      if (previousResetFlag === undefined) {
+        delete process.env.SUPER_ADMIN_FORCE_PASSWORD_RESET;
+      } else {
+        process.env.SUPER_ADMIN_FORCE_PASSWORD_RESET = previousResetFlag;
+      }
+      await User.updateOne(
+        { _id: superAdminId },
+        {
+          $set: {
+            password: originalAdmin.password,
+            mustChangePassword: originalAdmin.mustChangePassword,
+            isActive: originalAdmin.isActive,
+          },
+        }
+      );
+    }
+  });
+
   await suite.test("cleans test records and disconnects", async () => {
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
