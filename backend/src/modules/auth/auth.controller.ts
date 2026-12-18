@@ -684,7 +684,11 @@ export const changeLegacyPassword = async (
       });
     }
 
-    if (user.firebaseUid) {
+    const isSuperAdmin =
+      user.role === "SUPER_ADMIN" &&
+      user.email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+
+    if (user.firebaseUid && !isSuperAdmin) {
       return res.status(400).json({
         success: false,
         message: "Use Firebase Authentication to change this account's password.",

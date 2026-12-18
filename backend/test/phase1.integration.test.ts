@@ -188,6 +188,11 @@ await InventoryMovement.createIndexes();  });
     assert.equal(blockedUntilPasswordChanged.status, 403);
     assert.equal(blockedUntilPasswordChanged.body.code, "PASSWORD_CHANGE_REQUIRED");
 
+    await User.updateOne(
+      { _id: superAdminId },
+      { $set: { firebaseUid: "super-admin-firebase-test-uid" } }
+    );
+
     const changedPassword = await request(app)
       .post("/api/auth/change-password")
       .set("Authorization", `Bearer ${superAdminToken}`)
