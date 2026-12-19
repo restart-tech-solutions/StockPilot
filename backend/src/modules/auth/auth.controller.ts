@@ -292,7 +292,7 @@ export const firebaseRegisterUser = async (
     if (email === SUPER_ADMIN_EMAIL) {
       return res.status(403).json({
         success: false,
-        message: "This account must use the StockPilot login.",
+        message: "Invalid email or password",
       });
     }
 
@@ -561,7 +561,7 @@ export const firebaseSyncUser = async (
       if (user.role === "SUPER_ADMIN") {
         return res.status(403).json({
           success: false,
-          message: "This account must use the StockPilot login.",
+          message: "Invalid email or password",
         });
       }
 

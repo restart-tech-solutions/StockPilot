@@ -219,10 +219,17 @@ export function LoginPage() {
     } catch (error) {
       console.error("Login error:", error);
 
+      const firebaseCode =
+        typeof error === "object" && error !== null && "code" in error
+          ? String((error as { code: unknown }).code)
+          : "";
+
       setServerError(
         error instanceof StockPilotApiError
           ? error.message
-          : error instanceof Error
+          : ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found"].includes(firebaseCode)
+            ? "Invalid email or password"
+            : error instanceof Error
             ? error.message
             : "Unable to log in. Please try again."
       );
