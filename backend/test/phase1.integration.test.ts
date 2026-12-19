@@ -3494,6 +3494,145 @@ const second = await createCustomer("CRUDCustomer Two", "two@customer.test");   
     }
   });
 
+  await suite.test("keeps warehouse balances in step with product stock for imports and manual movements", async () => {
+    const createWarehouse = async (warehouseName: string) => {
+      const created = await request(app)
+        .post("/api/warehouses")
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .send({
+          businessId: ownerBusinessId,
+          warehouseName,
+          address: "9 Sync Street",
+          city: "Sync City",
+          contactNumber: "999999",
+        });
+      assert.equal(created.status, 201);
+      return created.body.warehouse._id as string;
+    };
+    await createWarehouse("Sync Primary Warehouse");
+    const secondaryWarehouseId = await createWarehouse("Sync Secondary Warehouse");
+    const defaultWarehouse = await Warehouse.findOne({ businessId: ownerBusinessId })
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
+    assert.ok(defaultWarehouse);
+    const defaultWarehouseId = defaultWarehouse._id.toString();
+
+    const sumBalances = async (productId: string) => {
+      const balances = await InventoryBalance.find({
+        businessId: ownerBusinessId,
+        productId,
+      }).lean();
+      return balances.reduce((total, balance) => total + balance.availableQuantity, 0);
+    };
+    const balanceIn = async (productId: string, warehouse: string) =>
+      (
+        await InventoryBalance.findOne({
+          businessId: ownerBusinessId,
+          productId,
+          warehouseId: warehouse,
+        }).lean()
+      )?.availableQuantity ?? 0;
+
+    // Excel opening stock goes into the selected warehouse.
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Products");
+    sheet.columns = [
+      { header: "productName", key: "productName" },
+      { header: "sku", key: "sku" },
+      { header: "category", key: "category" },
+      { header: "purchasePrice", key: "purchasePrice" },
+      { header: "sellingPrice", key: "sellingPrice" },
+      { header: "openingStock", key: "openingStock" },
+    ];
+    sheet.addRow({
+      productName: "Warehouse Sync Item",
+      sku: "SYNC-IMPORT-001",
+      category: categoryId,
+      purchasePrice: 5,
+      sellingPrice: 9,
+      openingStock: 7,
+    });
+    const imported = await request(app)
+      .post("/api/products/import")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .field("businessId", ownerBusinessId)
+      .field("warehouseId", secondaryWarehouseId)
+      .attach("file", Buffer.from(await workbook.xlsx.writeBuffer()), "sync.xlsx");
+    assert.equal(imported.status, 200);
+    assert.equal(imported.body.summary.imported, 1);
+    const importedProduct = await Product.findOne({
+      businessId: ownerBusinessId,
+      sku: "SYNC-IMPORT-001",
+    }).lean();
+    assert.ok(importedProduct);
+    const productId = importedProduct._id.toString();
+    assert.equal(importedProduct.currentStock, 7);
+    assert.equal(await balanceIn(productId, secondaryWarehouseId), 7);
+    const openingMovement = await InventoryMovement.findOne({
+      businessId: ownerBusinessId,
+      productId,
+      movementType: "OPENING_STOCK",
+    }).lean();
+    assert.equal(openingMovement?.warehouseId?.toString(), secondaryWarehouseId);
+
+    const foreignWarehouseImport = await request(app)
+      .post("/api/products/import")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .field("businessId", ownerBusinessId)
+      .field("warehouseId", new mongoose.Types.ObjectId().toString())
+      .attach("file", Buffer.from(await workbook.xlsx.writeBuffer()), "sync.xlsx");
+    assert.equal(foreignWarehouseImport.status, 400);
+
+    const move = (body: Record<string, unknown>) =>
+      request(app)
+        .post("/api/inventory/movements")
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .send({ businessId: ownerBusinessId, productId, ...body });
+
+    // Without a warehouse, the business's oldest warehouse is used.
+    const stockIn = await move({ movementType: "STOCK_IN", quantity: 5 });
+    assert.equal(stockIn.status, 201);
+    assert.equal(stockIn.body.movement.warehouseId, defaultWarehouseId);
+    assert.equal(await balanceIn(productId, defaultWarehouseId), 5);
+
+    // Outbound from a named warehouse cannot exceed that warehouse's stock.
+    const overdraw = await move({
+      movementType: "STOCK_OUT",
+      quantity: 6,
+      warehouseId: defaultWarehouseId,
+    });
+    assert.equal(overdraw.status, 409);
+    const unchanged = await Product.findById(productId).lean();
+    assert.equal(unchanged?.currentStock, 12);
+
+    const damaged = await move({
+      movementType: "DAMAGED_STOCK",
+      quantity: 2,
+      warehouseId: secondaryWarehouseId,
+    });
+    assert.equal(damaged.status, 201);
+    assert.equal(await balanceIn(productId, secondaryWarehouseId), 5);
+
+    const adjustment = await move({
+      movementType: "STOCK_ADJUSTMENT",
+      newStock: 5,
+      warehouseId: secondaryWarehouseId,
+    });
+    assert.equal(adjustment.status, 201);
+    assert.equal(await balanceIn(productId, secondaryWarehouseId), 0);
+
+    const invalidWarehouse = await move({
+      movementType: "STOCK_IN",
+      quantity: 1,
+      warehouseId: "not-an-id",
+    });
+    assert.equal(invalidWarehouse.status, 400);
+
+    const finalProduct = await Product.findById(productId).lean();
+    assert.equal(finalProduct?.currentStock, 5);
+    assert.equal(await sumBalances(productId), 5);
+  });
+
   await suite.test("cleans test records and disconnects", async () => {
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();

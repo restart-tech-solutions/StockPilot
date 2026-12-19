@@ -56,7 +56,6 @@ export const createSubscriptionOrder = async (
   req: AuthenticatedRequest,
   res: Response
 ): Promise<void> => {
-  console.log("🔥 CREATE ORDER CONTROLLER HIT");
   try {
     const businessId = req.businessMembership?.businessId;
     const userId = req.user?.userId;
@@ -153,20 +152,10 @@ export const createSubscriptionOrder = async (
       billingCycle,
     });
   } catch (error) {
-    console.log("CREATE ORDER DEBUG:", {
-  businessId: req.businessMembership?.businessId,
-  userId: req.user?.userId,
-  plan: req.body.plan,
-  billingCycle: req.body.billingCycle,
-  razorpayConfigured: Boolean(
-    process.env.RAZORPAY_KEY_ID &&
-    process.env.RAZORPAY_KEY_SECRET
-  ),
-});
-console.error(
-  "CREATE ORDER ACTUAL ERROR:",
-  error instanceof Error ? error.stack : error
-);
+    console.error(
+      "Create Subscription Order Error:",
+      error instanceof Error ? error.stack : error
+    );
     res.status(500).json({
       success: false,
       message: "Failed to create payment order.",

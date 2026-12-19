@@ -70,7 +70,8 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   }
 
   if (
-    user?.mustChangePassword &&
+    user?.role === "SUPER_ADMIN" &&
+    user.mustChangePassword &&
     location.pathname !== "/admin/change-password"
   ) {
     return <Navigate to="/admin/change-password" replace />;

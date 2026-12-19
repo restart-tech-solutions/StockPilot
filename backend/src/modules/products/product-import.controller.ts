@@ -5,7 +5,12 @@ import { Readable } from "stream";
 
 import Product from "../../models/Product";
 import Category from "../../models/Category";
+import InventoryBalance from "../../models/InventoryBalance";
 import InventoryMovement from "../../models/InventoryMovement";
+import {
+  resolveStockWarehouse,
+  StockWarehouseError,
+} from "../../services/stockWarehouse";
 import Supplier from "../../models/Supplier";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { recordAuditLog } from "../../services/auditLog.service";
@@ -189,7 +194,7 @@ await workbook.xlsx.load(Buffer.from(req.file.buffer) as any);      worksheet = 
           : Number(row.openingStock);
 
       const minimumStockThreshold =
-        row.minimumStockThreshold === ""
+        (row.minimumStockThreshold === "" || row.minimumStockThreshold === undefined)
           ? 0
           : Number(row.minimumStockThreshold);
 
@@ -283,6 +288,22 @@ await workbook.xlsx.load(Buffer.from(req.file.buffer) as any);      worksheet = 
       });
     }
 
+    // Opening stock is booked into a warehouse so warehouse balances match
+    // Product.currentStock (requested warehouse, else the business default).
+    let openingStockWarehouseId: mongoose.Types.ObjectId | null = null;
+    try {
+      openingStockWarehouseId = await resolveStockWarehouse(
+        businessId,
+        req.body?.warehouseId
+      );
+    } catch (error) {
+      if (error instanceof StockWarehouseError) {
+        res.status(400).json({ success: false, message: error.message });
+        return;
+      }
+      throw error;
+    }
+
     const importedProducts: Array<{
       row: number;
       sku: string;
@@ -317,7 +338,7 @@ await workbook.xlsx.load(Buffer.from(req.file.buffer) as any);      worksheet = 
             sellingPrice: Number(row.sellingPrice),
             currentStock: item.openingStock,
             minimumStockThreshold:
-              row.minimumStockThreshold === ""
+              (row.minimumStockThreshold === "" || row.minimumStockThreshold === undefined)
                 ? 0
                 : Number(row.minimumStockThreshold),
             supplier: item.supplierId,
@@ -332,11 +353,29 @@ await workbook.xlsx.load(Buffer.from(req.file.buffer) as any);      worksheet = 
           await product.save({ session });
 
           if (item.openingStock > 0) {
+            if (openingStockWarehouseId) {
+              await InventoryBalance.findOneAndUpdate(
+                {
+                  businessId,
+                  productId: product._id,
+                  warehouseId: openingStockWarehouseId,
+                },
+                {
+                  $inc: { availableQuantity: item.openingStock },
+                  $setOnInsert: { reservedQuantity: 0 },
+                },
+                { upsert: true, runValidators: true, session }
+              );
+            }
+
             await InventoryMovement.create(
               [
                 {
                   businessId,
                   productId: product._id,
+                  ...(openingStockWarehouseId
+                    ? { warehouseId: openingStockWarehouseId }
+                    : {}),
                   movementType: "OPENING_STOCK",
                   quantity: item.openingStock,
                   previousStock: 0,

@@ -19,6 +19,7 @@ import PlatformAuditLog from "../../models/PlatformAuditLog";
 import PlatformSettings from "../../models/PlatformSettings";
 import { getConfiguredSubscriptionPlans } from "../subscriptions/subscription.plans";
 import { SUPER_ADMIN_EMAIL } from "../../constants/superAdmin";
+import { invalidatePlatformSettingsCache } from "../../services/platformSettingsCache";
 
 const businessStatuses = ["ACTIVE", "INACTIVE", "SUSPENDED"] as const;
 const subscriptionStatuses: SubscriptionStatus[] = [
@@ -1073,6 +1074,7 @@ export const updateAdminSettings = async (
       },
       { new: true, upsert: true, runValidators: true }
     ).lean();
+    invalidatePlatformSettingsCache();
 
     if (body.adminName !== undefined) {
       await User.findOneAndUpdate(

@@ -1,4 +1,10 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { Link } from "react-router-dom";
 import { AppShell } from "../../components/layout/AppShell";
 import { apiRequest, StockPilotApiError } from "../../services/api";
@@ -52,6 +58,12 @@ function downloadProductTemplate() {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+interface WarehouseOption {
+  _id: string;
+  warehouseName: string;
+  createdAt?: string;
+}
+
 export function ProductImportPage() {
   const { workspace } = useWorkspace();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -60,6 +72,37 @@ export function ProductImportPage() {
   const [requestError, setRequestError] = useState("");
   const [result, setResult] = useState<ProductImportResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [warehouses, setWarehouses] = useState<WarehouseOption[]>([]);
+  const [warehouseId, setWarehouseId] = useState("");
+  const [warehousesLoading, setWarehousesLoading] = useState(true);
+
+  // Opening stock from the file is booked into this warehouse.
+  useEffect(() => {
+    if (!workspace?.id) return;
+    let active = true;
+    setWarehousesLoading(true);
+    apiRequest<{ success: boolean; warehouses: WarehouseOption[] }>(
+      `/warehouses?businessId=${encodeURIComponent(workspace.id)}`
+    )
+      .then((response) => {
+        if (!active) return;
+        const list = Array.isArray(response.warehouses) ? response.warehouses : [];
+        setWarehouses(list);
+        const oldest = [...list].sort((a, b) =>
+          (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
+        )[0];
+        setWarehouseId((current) => current || oldest?._id || "");
+      })
+      .catch(() => {
+        if (active) setWarehouses([]);
+      })
+      .finally(() => {
+        if (active) setWarehousesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspace?.id]);
 
   const onFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextFile = event.target.files?.[0] ?? null;
@@ -69,12 +112,12 @@ export function ProductImportPage() {
 
     if (
       nextFile &&
-      ![".xlsx", ".xls", ".csv"].some((extension) =>
+      ![".xlsx", ".csv"].some((extension) =>
         nextFile.name.toLowerCase().endsWith(extension)
       )
     ) {
       setFile(null);
-      setFileError("Choose an XLSX, XLS, or CSV file.");
+      setFileError("Choose an XLSX or CSV file.");
       event.target.value = "";
       return;
     }
@@ -99,6 +142,9 @@ export function ProductImportPage() {
 
     const formData = new FormData();
     formData.append("businessId", workspace.id);
+    if (warehouseId) {
+      formData.append("warehouseId", warehouseId);
+    }
     formData.append("file", file);
 
     setIsSubmitting(true);
@@ -181,14 +227,53 @@ export function ProductImportPage() {
                   ref={fileInput}
                   id="product-import-file"
                   type="file"
-                  accept=".xlsx,.xls,.csv"
+                  accept=".xlsx,.csv"
                   disabled={isSubmitting}
                   onChange={onFileChange}
                   className="mt-2 block w-full rounded-lg border border-stock-border bg-white text-sm text-stock-primary-text file:mr-4 file:h-11 file:border-0 file:bg-stock-light-grey file:px-4 file:text-sm file:font-medium file:text-stock-primary-text"
                 />
                 <p className="mt-2 text-sm text-stock-secondary-text">
-                  Supported formats: XLSX, XLS, CSV
+                  Supported formats: XLSX, CSV
                   {file && ` · Selected: ${file.name}`}
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="product-import-warehouse"
+                  className="block text-sm font-medium text-stock-primary-text"
+                >
+                  Warehouse for opening stock
+                </label>
+                {warehousesLoading ? (
+                  <p className="mt-2 text-sm text-stock-secondary-text">
+                    Loading warehouses...
+                  </p>
+                ) : warehouses.length > 0 ? (
+                  <select
+                    id="product-import-warehouse"
+                    value={warehouseId}
+                    disabled={isSubmitting}
+                    onChange={(event) => setWarehouseId(event.target.value)}
+                    className="mt-2 h-11 w-full rounded-lg border border-stock-border bg-white px-3 text-sm text-stock-primary-text"
+                  >
+                    {warehouses.map((warehouse) => (
+                      <option key={warehouse._id} value={warehouse._id}>
+                        {warehouse.warehouseName}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    No warehouse yet. Opening stock will be added to product totals only.{" "}
+                    <Link to="/warehouses" className="font-semibold underline">
+                      Create a warehouse
+                    </Link>{" "}
+                    first so stock can be sold from it.
+                  </p>
+                )}
+                <p className="mt-2 text-sm text-stock-secondary-text">
+                  Any openingStock values in the file are added to this warehouse.
                 </p>
               </div>
 

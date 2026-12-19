@@ -28,13 +28,41 @@ import forecastingRoutes from "./modules/forecasting/forecasting.routes";
 import subscriptionRoutes from "./modules/subscriptions/subscription.routes";
 import platformRoutes from "./modules/platform/platform.routes";
 import adminRoutes from "./modules/admin/admin.routes";
-import PlatformSettings from "./models/PlatformSettings";
+import { getMaintenanceMode } from "./services/platformSettingsCache";
 const app: Application = express();
 
 // Middleware
-// Middleware
-// Middleware
-app.use(cors());
+// CORS_ORIGINS (comma-separated) restricts allowed browser origins, e.g.
+// "https://app.example.com,*.vercel.app". Unset keeps allow-all behaviour.
+const corsOriginEntries = (process.env.CORS_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+const allowVercelPreviews = corsOriginEntries.includes("*.vercel.app");
+const allowedCorsOrigins = new Set(
+  corsOriginEntries.filter((origin) => origin !== "*.vercel.app")
+);
+
+app.use(
+  corsOriginEntries.length
+    ? cors({
+        origin: (origin, callback) => {
+          // Requests without an Origin header (curl, server-to-server,
+          // payment webhooks) are not browser CORS requests.
+          if (
+            !origin ||
+            allowedCorsOrigins.has(origin) ||
+            (allowVercelPreviews &&
+              /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i.test(origin))
+          ) {
+            callback(null, true);
+            return;
+          }
+          callback(null, false);
+        },
+      })
+    : cors()
+);
 
 // Razorpay webhook must receive the original raw request body.
 app.use(
@@ -52,12 +80,10 @@ app.use(async (req, res, next) => {
   }
 
   try {
-    const settings = await PlatformSettings.findOne({ key: "platform" })
-      .select("maintenanceMode")
-      .lean();
+    const maintenanceMode = await getMaintenanceMode();
 
     if (
-      settings?.maintenanceMode &&
+      maintenanceMode &&
       ![
         "/api/health",
         "/api/auth/login",

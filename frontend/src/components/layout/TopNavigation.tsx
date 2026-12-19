@@ -628,7 +628,8 @@ const [profilePanel, setProfilePanel] = useState<
         </div>
       )}
 
-      {/* Functional product search */}
+      {/* Functional product search (business workspaces only) */}
+      {mode === "business" && (
       <div
         ref={searchRef}
         className="relative mx-3 hidden min-w-0 flex-1 md:block"
@@ -757,6 +758,7 @@ const [profilePanel, setProfilePanel] = useState<
           </div>
         )}
       </div>
+      )}
 
       {/* Right navigation */}
       <div className="ml-auto flex items-center gap-2">

@@ -537,11 +537,6 @@ export const migrateLegacyAccount = async (
   }
 };
 
-
-
-
-    // Atomic linking prevents overwriting an existing Firebase UID.
-    
 // --------------------------------------------------
 // FIREBASE USER SYNC
 // --------------------------------------------------

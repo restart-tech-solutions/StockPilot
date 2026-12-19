@@ -203,21 +203,6 @@ const SubscriptionsPage = lazy(() =>
     default: module.SubscriptionsPage,
   }))
 );
-// Business placeholder
-function BusinessPlaceholder() {
-  return (
-    <AppShell
-      mode="business"
-      title="Dashboard"
-      description="Business workspace"
-    >
-      <div className="rounded-xl border border-stock-border bg-stock-white p-6 text-sm text-stock-secondary-text">
-        Application content area
-      </div>
-    </AppShell>
-  );
-}
-
 // Platform placeholder for modules not implemented yet
 function PlatformModulePlaceholder({
   title,

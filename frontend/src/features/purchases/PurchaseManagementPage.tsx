@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AppShell } from "../../components/layout/AppShell";
 import { apiRequest, StockPilotApiError } from "../../services/api";
@@ -174,6 +174,10 @@ export function PurchaseManagementPage() {
   >({});
   const [receiptError, setReceiptError] = useState("");
   const [receiptSubmitting, setReceiptSubmitting] = useState(false);
+  const [statusAction, setStatusAction] = useState<
+    "approve" | "cancel" | null
+  >(null);
+  const statusActionInFlight = useRef(false);
   const [receiptIdempotencyKey, setReceiptIdempotencyKey] = useState(() =>
     window.crypto.randomUUID()
   );
@@ -419,7 +423,11 @@ export function PurchaseManagementPage() {
   };
 
   const updatePurchaseStatus = async (action: "approve" | "cancel") => {
-    if (!workspace?.id || !purchaseOrder) return;
+    if (!workspace?.id || !purchaseOrder || statusActionInFlight.current) {
+      return;
+    }
+    statusActionInFlight.current = true;
+    setStatusAction(action);
     setActionError("");
     try {
       await apiRequest(
@@ -434,6 +442,17 @@ export function PurchaseManagementPage() {
       setActionError(
         getErrorMessage(actionFailure, `Unable to ${action} this purchase order.`)
       );
+      // The order changed on the server (e.g. already approved); reload it so
+      // the page shows its real status.
+      if (
+        actionFailure instanceof StockPilotApiError &&
+        actionFailure.status === 409
+      ) {
+        setRefresh((value) => value + 1);
+      }
+    } finally {
+      statusActionInFlight.current = false;
+      setStatusAction(null);
     }
   };
 
@@ -730,9 +749,9 @@ export function PurchaseManagementPage() {
                   {canManage && <div className="flex flex-wrap gap-2">
                     {purchaseOrder.status === "DRAFT" && <>
                       <Link to={`/purchases/${purchaseOrder._id}/edit`} className="inline-flex h-10 items-center rounded-lg border border-stock-border px-3 text-sm font-medium">Edit</Link>
-                      <button type="button" onClick={() => void updatePurchaseStatus("approve")} className="h-10 rounded-lg bg-stock-primary-blue px-3 text-sm font-semibold text-white">Approve</button>
+                      <button type="button" disabled={statusAction !== null} onClick={() => void updatePurchaseStatus("approve")} className="h-10 rounded-lg bg-stock-primary-blue px-3 text-sm font-semibold text-white disabled:opacity-60">{statusAction === "approve" ? "Approving..." : "Approve"}</button>
                     </>}
-                    {["DRAFT", "APPROVED"].includes(purchaseOrder.status) && <button type="button" onClick={() => void updatePurchaseStatus("cancel")} className="h-10 rounded-lg border border-red-300 px-3 text-sm font-medium text-red-700">Cancel Purchase</button>}
+                    {["DRAFT", "APPROVED"].includes(purchaseOrder.status) && <button type="button" disabled={statusAction !== null} onClick={() => void updatePurchaseStatus("cancel")} className="h-10 rounded-lg border border-red-300 px-3 text-sm font-medium text-red-700 disabled:opacity-60">{statusAction === "cancel" ? "Cancelling..." : "Cancel Purchase"}</button>}
                   </div>}
                 </div>
                 <div className="mt-6 overflow-x-auto">

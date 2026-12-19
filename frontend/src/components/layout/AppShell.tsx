@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { Sidebar } from "./Sidebar";
 import { TopNavigation } from "./TopNavigation";
 
@@ -75,7 +76,9 @@ export function AppShell({
             </div>
             {action && <div className="shrink-0">{action}</div>}
           </header>
-          <div className="min-w-0">{children}</div>
+          <div className="min-w-0">
+            <ErrorBoundary key={location.pathname}>{children}</ErrorBoundary>
+          </div>
         </div>
       </main>
     </div>

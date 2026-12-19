@@ -904,9 +904,15 @@ export function SupplierManagementPage() {
                   Purchase History
                 </h3>
                 <p className="mt-3 text-sm leading-6 text-stock-secondary-text">
-                  Purchase history is unavailable because Purchase Management
-                  and purchase-order data are not implemented.
+                  Purchase orders and goods receipts for this supplier are
+                  managed in Purchase Management.
                 </p>
+                <Link
+                  to="/purchases"
+                  className="mt-4 inline-flex h-10 items-center rounded-lg border border-stock-border px-4 text-sm font-medium text-stock-primary-blue hover:bg-stock-light-grey"
+                >
+                  View Purchase Orders
+                </Link>
               </section>
             </>
           )}

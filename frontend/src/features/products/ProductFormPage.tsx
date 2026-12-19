@@ -163,12 +163,14 @@ export function ProductCreatePage() {
     useState<ProductLoadState>({ status: "idle" });
 
   const [submitError, setSubmitError] = useState("");
+  const [submitSuccess, setSubmitSuccess] = useState("");
   const [loadRetry, setLoadRetry] = useState(0);
 
   const {
     register,
     handleSubmit,
     reset,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -340,13 +342,14 @@ export function ProductCreatePage() {
       ? supplierLoadState.suppliers
       : [];
 
-  const onSubmit = async (values: ProductFormValues) => {
+  const onSubmit = async (values: ProductFormValues, addAnother = false) => {
     if (!workspace?.id) {
       setSubmitError("Select a business workspace before saving the product.");
       return;
     }
 
     setSubmitError("");
+    setSubmitSuccess("");
 
     const minimumStockThreshold = values.minimumStockThreshold?.trim();
 
@@ -382,6 +385,28 @@ export function ProductCreatePage() {
 
       if (!response.success || !response.data?._id) {
         throw new Error("The server did not confirm the product update.");
+      }
+
+      if (addAnother && !isEdit) {
+        // Stay on the form; keep category and supplier for the next product.
+        reset({
+          productName: "",
+          sku: "",
+          category: values.category,
+          barcode: "",
+          brand: values.brand ?? "",
+          purchasePrice: "",
+          sellingPrice: "",
+          minimumStockThreshold: values.minimumStockThreshold ?? "",
+          supplier: values.supplier ?? "",
+          productDescription: "",
+        });
+        setSubmitSuccess(
+          `"${values.productName}" saved. Add the next product below.`
+        );
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        setFocus("productName");
+        return;
       }
 
       navigate(`/products/${response.data._id}`);
@@ -532,8 +557,23 @@ export function ProductCreatePage() {
           {recordReady && (
             <form
               className="space-y-6"
-              onSubmit={handleSubmit(onSubmit)}
+              onSubmit={handleSubmit((values) => onSubmit(values, false))}
             >
+              {submitSuccess && (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+                >
+                  <span>{submitSuccess}</span>
+                  <Link
+                    to="/products"
+                    className="shrink-0 font-semibold underline-offset-2 hover:underline"
+                  >
+                    View all products
+                  </Link>
+                </div>
+              )}
+
               {/* Basic information */}
               <div className="rounded-2xl border border-stock-border bg-white p-5 shadow-sm sm:p-7">
                 <FormSection
@@ -748,8 +788,21 @@ export function ProductCreatePage() {
                     to="/products"
                     className="inline-flex h-11 items-center justify-center rounded-xl border border-stock-border bg-white px-5 text-sm font-semibold text-stock-primary-text transition hover:bg-slate-50"
                   >
-                    Cancel
+                    {submitSuccess ? "Done" : "Cancel"}
                   </Link>
+
+                  {!isEdit && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleSubmit((values) => onSubmit(values, true))()
+                      }
+                      disabled={isSubmitting || !categoryReady}
+                      className="inline-flex h-11 items-center justify-center rounded-xl border border-stock-primary-blue bg-white px-5 text-sm font-semibold text-stock-primary-blue transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isSubmitting ? "Saving..." : "Save & Add Another"}
+                    </button>
+                  )}
 
                   <button
                     type="submit"

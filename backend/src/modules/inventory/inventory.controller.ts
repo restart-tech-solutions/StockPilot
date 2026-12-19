@@ -4,8 +4,13 @@ import mongoose from "mongoose";
 import InventoryMovement, {
   InventoryMovementType,
 } from "../../models/InventoryMovement";
+import InventoryBalance from "../../models/InventoryBalance";
 import Product from "../../models/Product";
 import Warehouse from "../../models/Warehouse";
+import {
+  resolveStockWarehouse,
+  StockWarehouseError,
+} from "../../services/stockWarehouse";
 import { AuthenticatedRequest } from "../../middleware/auth.middleware";
 import { isRecord, parsePagination } from "../../utils/resourceQuery";
 import { recordAuditLog } from "../../services/auditLog.service";
@@ -189,8 +194,15 @@ export const createInventoryMovement = async (
 
   const businessId = req.businessMembership?.businessId;
   const performedBy = req.user?.userId;
-  const { productId, movementType, quantity, newStock, referenceType, referenceId } =
-    req.body;
+  const {
+    productId,
+    movementType,
+    quantity,
+    newStock,
+    referenceType,
+    referenceId,
+    warehouseId: requestedWarehouseId,
+  } = req.body;
 
   if (!businessId || !performedBy) {
     res.status(403).json({
@@ -335,9 +347,49 @@ export const createInventoryMovement = async (
         return;
       }
 
+      // Keep the warehouse balance in step with the product's total stock.
+      const stockWarehouseId = await resolveStockWarehouse(
+        businessId,
+        requestedWarehouseId,
+        activeSession
+      );
+      if (stockWarehouseId) {
+        const stockDelta = isAdjustment
+          ? adjustmentDifference
+          : isInbound
+            ? movementQuantity
+            : -movementQuantity;
+
+        if (stockDelta > 0) {
+          await InventoryBalance.findOneAndUpdate(
+            { businessId, productId, warehouseId: stockWarehouseId },
+            {
+              $inc: { availableQuantity: stockDelta },
+              $setOnInsert: { reservedQuantity: 0 },
+            },
+            { upsert: true, runValidators: true, session: activeSession }
+          );
+        } else if (stockDelta < 0) {
+          const balance = await InventoryBalance.findOneAndUpdate(
+            {
+              businessId,
+              productId,
+              warehouseId: stockWarehouseId,
+              availableQuantity: { $gte: -stockDelta },
+            },
+            { $inc: { availableQuantity: stockDelta } },
+            { runValidators: true, session: activeSession }
+          );
+          if (!balance) {
+            throw new Error("WAREHOUSE_STOCK_INSUFFICIENT");
+          }
+        }
+      }
+
       const movement = new InventoryMovement({
         businessId,
         productId,
+        ...(stockWarehouseId ? { warehouseId: stockWarehouseId } : {}),
         movementType,
         quantity: movementQuantity,
         previousStock: isAdjustment
@@ -390,6 +442,21 @@ export const createInventoryMovement = async (
       movement: createdMovement,
     });
   } catch (error) {
+    if (error instanceof StockWarehouseError) {
+      res.status(400).json({ success: false, message: error.message });
+      return;
+    }
+    if (
+      error instanceof Error &&
+      error.message === "WAREHOUSE_STOCK_INSUFFICIENT"
+    ) {
+      res.status(409).json({
+        success: false,
+        message:
+          "Not enough available stock in the selected warehouse for this change.",
+      });
+      return;
+    }
     if (error instanceof Error && error.message === "NO_STOCK_CHANGE") {
       res.status(400).json({
         success: false,

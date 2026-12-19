@@ -737,9 +737,16 @@ export function CustomerManagementPage() {
                   Sales Order History
                 </h3>
                 <p className="mt-3 text-sm leading-6 text-stock-secondary-text">
-                  Sales history is unavailable because Sales Management and
-                  sales-order data are not implemented.
+                  Sales orders for this customer are managed in Sales
+                  Management, where you can review existing orders and create
+                  new ones.
                 </p>
+                <Link
+                  to="/sales"
+                  className="mt-4 inline-flex h-10 items-center rounded-lg border border-stock-border px-4 text-sm font-medium text-stock-primary-blue hover:bg-stock-light-grey"
+                >
+                  View Sales Orders
+                </Link>
               </section>
             </>
           )}
