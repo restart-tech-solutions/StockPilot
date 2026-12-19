@@ -59,7 +59,9 @@ interface BusinessDetail {
 function ownerLabel(business: AdminBusiness) {
   return typeof business.ownerId === "string"
     ? business.ownerId
-    : `${business.ownerId.name} · ${business.ownerId.email}`;
+    : business.ownerId
+      ? `${business.ownerId.name} · ${business.ownerId.email}`
+      : "Owner account deleted";
 }
 
 export function BusinessManagementPage() {
@@ -288,9 +290,9 @@ export function BusinessManagementPage() {
                   {detail.inventoryBalances.map((balance) => (
                     <div key={balance._id} className="flex justify-between gap-3 py-2 text-sm">
                       <span>
-                        {typeof balance.productId === "string" ? balance.productId : `${balance.productId.productName} · ${balance.productId.sku}`}
+                        {typeof balance.productId === "string" ? balance.productId : balance.productId ? `${balance.productId.productName} · ${balance.productId.sku}` : "Deleted product"}
                         {" · "}
-                        {typeof balance.warehouseId === "string" ? balance.warehouseId : balance.warehouseId.warehouseName}
+                        {typeof balance.warehouseId === "string" ? balance.warehouseId : balance.warehouseId?.warehouseName ?? "Deleted warehouse"}
                       </span>
                       <span className="text-slate-500">{balance.availableQuantity} available · {balance.reservedQuantity} reserved</span>
                     </div>
@@ -315,7 +317,7 @@ export function BusinessManagementPage() {
                 <div className="mt-2 divide-y divide-slate-100">
                   {detail.recentInventoryMovements.map((movement) => (
                     <div key={movement._id} className="flex justify-between gap-3 py-2 text-sm">
-                      <span>{typeof movement.productId === "string" ? movement.productId : `${movement.productId.productName} · ${movement.productId.sku}`}</span>
+                      <span>{typeof movement.productId === "string" ? movement.productId : movement.productId ? `${movement.productId.productName} · ${movement.productId.sku}` : "Deleted product"}</span>
                       <span className="text-slate-500">{movement.movementType} · {movement.quantity} · {new Date(movement.createdAt).toLocaleDateString()}</span>
                     </div>
                   ))}
@@ -330,7 +332,7 @@ export function BusinessManagementPage() {
                       <span>
                         {typeof member.userId === "string"
                           ? member.userId
-                          : `${member.userId.name} · ${member.userId.email}`}
+                          : member.userId ? `${member.userId.name} · ${member.userId.email}` : "Deleted user"}
                       </span>
                       <span className="text-slate-500">{member.role}</span>
                     </div>

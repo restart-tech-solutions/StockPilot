@@ -147,7 +147,7 @@ export function UserManagementPage() {
                             const businessName =
                               typeof membership.businessId === "string"
                                 ? membership.businessId
-                                : membership.businessId.businessName;
+                                : membership.businessId?.businessName ?? "Deleted business";
                             return (
                               <span key={`${businessName}-${index}`} className="mr-1 inline-block rounded-md bg-slate-100 px-2 py-1 text-xs">
                                 {businessName} · {membership.role.replaceAll("_", " ")}

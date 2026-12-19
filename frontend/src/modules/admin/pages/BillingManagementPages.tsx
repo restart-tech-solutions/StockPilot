@@ -34,11 +34,11 @@ interface SubscriptionHistoryEntry {
 }
 
 function getBusinessId(value: SubscriptionRow["businessId"]): string {
-  return typeof value === "string" ? value : value._id;
+  return typeof value === "string" ? value : value?._id ?? "";
 }
 
 function getBusinessName(value: SubscriptionRow["businessId"]): string {
-  return typeof value === "string" ? value : value.businessName;
+  return typeof value === "string" ? value : value?.businessName ?? "Deleted business";
 }
 
 export function SubscriptionManagementPage() {
@@ -369,8 +369,8 @@ export function PaymentManagementPage() {
                       <p className="mt-1 text-xs text-slate-500">Order {payment.razorpayOrderId}</p>
                     </td>
                     <td className="px-5 py-4">
-                      <p>{typeof payment.businessId === "string" ? payment.businessId : payment.businessId.businessName}</p>
-                      <p className="mt-1 text-xs text-slate-500">{typeof payment.userId === "string" ? payment.userId : payment.userId.email}</p>
+                      <p>{typeof payment.businessId === "string" ? payment.businessId : payment.businessId?.businessName ?? "Deleted business"}</p>
+                      <p className="mt-1 text-xs text-slate-500">{typeof payment.userId === "string" ? payment.userId : payment.userId?.email ?? "Deleted user"}</p>
                     </td>
                     <td className="px-5 py-4">{payment.plan} · {payment.billingCycle}</td>
                     <td className="px-5 py-4">{payment.amount} {payment.currency}</td>
