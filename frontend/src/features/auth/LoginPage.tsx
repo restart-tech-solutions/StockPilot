@@ -5,8 +5,11 @@ import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import {
+  GoogleAuthProvider,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
 } from "firebase/auth";
 import { auth } from "../../config/firebase";
@@ -58,6 +61,8 @@ export function LoginPage() {
   const [needsVerification, setNeedsVerification] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
   const [resendSuccess, setResendSuccess] = useState("");
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
 
   const {
     register,
@@ -93,6 +98,135 @@ export function LoginPage() {
         : "/workspaces",
       { replace: true }
     );
+  };
+
+  // Links the signed-in Firebase user to a StockPilot account.
+  const syncFirebaseSession = async (password?: string) => {
+    try {
+      // Existing Firebase-linked StockPilot account.
+      const response = await apiRequest<AuthResponse>(
+        "/auth/firebase/sync",
+        { method: "POST" }
+      );
+
+      await completeLogin(response);
+    } catch (syncError) {
+      if (!(syncError instanceof StockPilotApiError)) {
+        throw syncError;
+      }
+
+      if (syncError.status === 409) {
+        // Existing MongoDB account: link its Firebase UID.
+        const migrationResponse = await apiRequest<AuthResponse>(
+          "/auth/firebase/migrate",
+          {
+            method: "POST",
+            body: JSON.stringify(password ? { password } : {}),
+          }
+        );
+
+        await completeLogin(migrationResponse);
+        return;
+      }
+
+      if (syncError.status === 404) {
+        // Brand-new Firebase account.
+        const registrationResponse = await apiRequest<AuthResponse>(
+          "/auth/firebase/register",
+          {
+            method: "POST",
+            body: JSON.stringify({}),
+          }
+        );
+
+        await completeLogin(registrationResponse);
+        return;
+      }
+
+      throw syncError;
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setServerError("");
+    setResendSuccess("");
+    setNeedsVerification(false);
+    setGoogleLoading(true);
+
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      await signInWithPopup(auth, provider);
+      await syncFirebaseSession();
+    } catch (error) {
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? String((error as { code: unknown }).code)
+          : "";
+
+      if (
+        code === "auth/popup-closed-by-user" ||
+        code === "auth/cancelled-popup-request"
+      ) {
+        return;
+      }
+
+      await signOut(auth).catch(() => undefined);
+      console.error("Google sign-in error:", error);
+
+      setServerError(
+        error instanceof StockPilotApiError
+          ? error.message
+          : code === "auth/popup-blocked"
+            ? "Popup was blocked. Please allow popups for this site and try again."
+            : code === "auth/operation-not-allowed"
+              ? "Google sign-in is not enabled for StockPilot yet."
+              : code === "auth/unauthorized-domain"
+                ? "This website domain is not authorized for Google sign-in."
+                : code === "auth/account-exists-with-different-credential"
+              ? "This email is already registered with a different sign-in method."
+              : "Unable to sign in with Google. Please try again."
+      );
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    const email = getValues("email")?.trim().toLowerCase();
+    setServerError("");
+    setResendSuccess("");
+    setNeedsVerification(false);
+
+    if (!email || !loginSchema.shape.email.safeParse(email).success) {
+      setServerError("Enter your email address above, then click Forgot password.");
+      return;
+    }
+
+    setSendingReset(true);
+    try {
+      await sendPasswordResetEmail(auth, email);
+      setResendSuccess(
+        "If an account exists for this email, a password reset link has been sent. Please check your inbox or spam folder."
+      );
+    } catch (error) {
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? String((error as { code: unknown }).code)
+          : "";
+
+      if (code === "auth/user-not-found") {
+        setResendSuccess(
+          "If an account exists for this email, a password reset link has been sent. Please check your inbox or spam folder."
+        );
+      } else if (code === "auth/too-many-requests") {
+        setServerError("Too many attempts. Please wait a few minutes and try again.");
+      } else {
+        setServerError("Unable to send password reset email. Please try again.");
+      }
+    } finally {
+      setSendingReset(false);
+    }
   };
 
   const handleResendVerification = async () => {
@@ -172,50 +306,7 @@ export function LoginPage() {
         );
       }
 
-      try {
-        // Existing Firebase-linked StockPilot account.
-        const response = await apiRequest<AuthResponse>(
-          "/auth/firebase/sync",
-          { method: "POST" }
-        );
-
-        await completeLogin(response);
-        return;
-      } catch (syncError) {
-        if (!(syncError instanceof StockPilotApiError)) {
-          throw syncError;
-        }
-
-        if (syncError.status === 409) {
-          // Existing MongoDB account: link its Firebase UID.
-          const migrationResponse = await apiRequest<AuthResponse>(
-            "/auth/firebase/migrate",
-            {
-              method: "POST",
-              body: JSON.stringify({ password: values.password }),
-            }
-          );
-
-          await completeLogin(migrationResponse);
-          return;
-        }
-
-        if (syncError.status === 404) {
-          // Brand-new Firebase account.
-          const registrationResponse = await apiRequest<AuthResponse>(
-            "/auth/firebase/register",
-            {
-              method: "POST",
-              body: JSON.stringify({}),
-            }
-          );
-
-          await completeLogin(registrationResponse);
-          return;
-        }
-
-        throw syncError;
-      }
+      await syncFirebaseSession(values.password);
     } catch (error) {
       console.error("Login error:", error);
 
@@ -350,6 +441,14 @@ export function LoginPage() {
             >
               Password
             </label>
+            <button
+              type="button"
+              onClick={() => void handleForgotPassword()}
+              disabled={sendingReset}
+              className="text-xs font-semibold text-blue-700 transition hover:text-blue-900 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {sendingReset ? "Sending reset link..." : "Forgot password?"}
+            </button>
           </div>
 
           <div className="relative">
@@ -443,6 +542,31 @@ export function LoginPage() {
           )}
         </button>
       </form>
+
+      <div className="my-5 flex items-center gap-4">
+        <div className="h-px flex-1 bg-slate-200" />
+        <span className="text-xs text-slate-400">OR</span>
+        <div className="h-px flex-1 bg-slate-200" />
+      </div>
+
+      <button
+        type="button"
+        onClick={() => void handleGoogleSignIn()}
+        disabled={googleLoading || isSubmitting}
+        className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-blue-600/10 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {googleLoading ? (
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" />
+        ) : (
+          <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden="true">
+            <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+            <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+            <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+            <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+          </svg>
+        )}
+        {googleLoading ? "Signing in with Google..." : "Sign in with Google"}
+      </button>
 
       <div className="my-7 flex items-center gap-4">
         <div className="h-px flex-1 bg-slate-200" />
